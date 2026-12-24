@@ -13,8 +13,16 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
   const path = layer.querySelector("path")!;
   const seen = names.map((el) => el.classList.contains("on"));
 
+  let last = "";
+  let asked: ReturnType<typeof state> | null = null;
+
   return () => {
     const { view } = city;
+    // Nothing to put anywhere while the eye rests.
+    const { x, z, far, turn, tilt } = view.now;
+    const key = [x, z, far, turn, tilt, view.edge, view.size.width, view.size.height, city.cut, city.lens, layer.parentElement!.className].join();
+    if (key === last && state() === asked) return;
+    [last, asked] = [key, state()];
     const { width, height } = view.size;
     const { line, picked, labels } = state();
     const near = view.now.far < BUBBLE;
