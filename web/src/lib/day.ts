@@ -57,14 +57,23 @@ export const busyAt = (index: number, minute: number, kind: Kind) => at(curves[k
 export const busyCount = (minute: number, kind: Kind) => curves[kind].filter((line) => at(line, minute) >= BUSY).length;
 export const cityCurve = (kind: Kind) => together(cameras.map((_, i) => i), kind);
 
+/** Vehicles in view at a minute, and on average over a working day. */
+export function inView(index: number, minute: number, kind: Kind) {
+  const mean = usual.get(cameras[index])!;
+  return { now: busyAt(index, minute, kind) * mean, usual: mean };
+}
+
 /** Several cameras as one, each with equal weight. */
 export function together(indexes: number[], kind: Kind) {
   return day.hours.map((_, h) => average(indexes.map((i) => curves[kind][i][h])));
 }
 
-/** The quietest and the busiest hour between 06:00 and 20:59. */
+/** Hours before dark. After it the model has not been tested apart, so no hour there is called the quietest. */
+const LIGHT = day.hours.filter((h) => h < 18).length;
+
+/** The quietest hour before dark and the busiest hour of the day. */
 export function extremes(line: number[]) {
-  const low = line.indexOf(Math.min(...line));
+  const low = line.indexOf(Math.min(...line.slice(0, LIGHT)));
   const high = line.indexOf(Math.max(...line));
   return { low: day.hours[low], high: day.hours[high], lowAt: line[low], highAt: line[high] };
 }

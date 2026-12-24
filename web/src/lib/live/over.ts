@@ -1,0 +1,80 @@
+import { cameras } from "@/lib/day";
+import { spots, type City } from "./city";
+
+export type Ground = { x: number; z: number };
+type Item = { x: number; z: number; up: number; far: number; close: number };
+
+const BUBBLE = 2600;
+
+/** Keeps the dots, names and the drawn line in their place over the map, once a frame. */
+export function over(layer: HTMLElement, city: City, state: () => { line: Ground[]; picked: number[]; labels: Item[] }) {
+  const dots = [...layer.querySelectorAll<HTMLElement>(".dot")];
+  const names = [...layer.querySelectorAll<HTMLElement>(".name")];
+  const path = layer.querySelector("path")!;
+  const seen = names.map((el) => el.classList.contains("on"));
+
+  return () => {
+    const { view } = city;
+    const { width, height } = view.size;
+    const { line, picked, labels } = state();
+    const near = view.now.far < BUBBLE;
+    const taken: [number, number, number, number][] = [];
+    const free = (x: number, y: number, w: number, h: number) => {
+      if (taken.some(([a, b, c, d]) => Math.abs(a - x) < (c + w) / 2 && Math.abs(b - y) < (d + h) / 2)) return false;
+      taken.push([x, y, w, h]);
+      return true;
+    };
+    const order = cameras.map((_, i) => i).sort((a, b) => Number(picked.includes(b)) - Number(picked.includes(a)));
+    for (const i of order) {
+      const dot = dots[i];
+      const at = view.onScreen(spots[i][0], spots[i][1]);
+      if (!at || at.away > view.now.far * 9 || at.x < -60 || at.x > width + 60 || at.y < -20 || at.y > height + 60) {
+        dot.style.visibility = "hidden";
+        continue;
+      }
+      const chosen = picked.includes(i);
+      const bubble = near && !chosen && at.away < BUBBLE * 1.7 && free(at.x, at.y - 46, 96, 88);
+      if (!bubble) taken.push([at.x, at.y, 16, 16]);
+      dot.classList.toggle("bubble", bubble);
+      dot.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
+      const size = Math.min(1.25, Math.max(0.62, 6500 / at.away));
+      dot.style.visibility = "visible";
+      dot.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${bubble || chosen ? 1 : size.toFixed(2)})`;
+      dot.style.zIndex = String(chosen ? 9999 : Math.round(at.y));
+    }
+    labels.forEach((label, i) => {
+      const at = view.now.far < label.far && view.now.far > label.close ? view.onScreen(label.x, label.z, label.up) : null;
+      const el = names[i];
+      const show = !!at && at.x > 60 && at.x < width - 60 && at.y > 60 && at.y < height - 150 && at.away < view.now.far * 2.2 && free(at.x, at.y, el.textContent!.length * 7 + 26, 24);
+      if (show) el.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
+      if (show) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
+      if (show !== seen[i]) el.classList.toggle("on", (seen[i] = show));
+    });
+    let d = "";
+    let pen = false;
+    for (const p of line) {
+      const at = view.onScreen(p.x, p.z);
+      if (at) d += `${pen ? "L" : "M"}${at.x.toFixed(1)} ${at.y.toFixed(1)}`;
+      pen = !!at;
+    }
+    path.setAttribute("d", d);
+  };
+}
+
+/** Cameras within reach of a drawn line, in the order the line meets them. */
+export function along(line: Ground[], reach = 380) {
+  const met: [number, number][] = [];
+  spots.forEach(([x, z], i) => {
+    let best = Infinity;
+    let when = 0;
+    for (let k = 1; k < line.length; k++) {
+      const [a, b] = [line[k - 1], line[k]];
+      const [ux, uz] = [b.x - a.x, b.z - a.z];
+      const t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1)));
+      const d = Math.hypot(a.x + ux * t - x, a.z + uz * t - z);
+      if (d < best) [best, when] = [d, k + t];
+    }
+    if (best < reach) met.push([when, i]);
+  });
+  return met.sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+}

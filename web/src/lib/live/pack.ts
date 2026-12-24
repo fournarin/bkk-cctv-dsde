@@ -1,4 +1,4 @@
-import { ShapeUtils, Vector2 } from "three";
+import { Color, ShapeUtils, Vector2 } from "three";
 
 /** Longitude, latitude to metres east (x) and south (z) of the middle of the map. */
 const ORIGIN = [100.532, 13.757];
@@ -8,6 +8,7 @@ export const ground = (lon: number, lat: number): [number, number] => [
   -(lat - ORIGIN[1]) * METRES[1],
 ];
 
+export type Named = [string, string, number, number];
 export type Pack = {
   unit: number;
   corner: Int16Array;
@@ -20,6 +21,13 @@ export type Pack = {
   height: Uint8Array;
   roadSize: Uint8Array;
   roadWidth: Uint8Array;
+  rail: Int16Array;
+  railSize: Uint8Array;
+  railLine: Uint8Array;
+  railColours: string[];
+  /** Thai name, English name, x, z. */
+  stations: Named[];
+  roads: Named[];
 };
 
 const VIEWS = { i2: Int16Array, u4: Uint32Array, u1: Uint8Array };
@@ -32,7 +40,7 @@ export async function loadPack(folder: string): Promise<Pack> {
       return r.arrayBuffer();
     }),
   ]);
-  const pack: Record<string, unknown> = { unit: index.unit };
+  const pack: Record<string, unknown> = { unit: index.unit, railColours: index.railColours, stations: index.stations, roads: index.roads };
   for (const [name, part] of Object.entries(index.parts as Record<string, { at: number; count: number; type: keyof typeof VIEWS }>)) {
     pack[name] = new VIEWS[part.type](blob, part.at, part.count);
   }
@@ -139,6 +147,39 @@ export function pave(pack: Pack, cameras: [number, number][]) {
     p += n;
   }
   return { spot, turn, near, faces: new Uint32Array(faces) };
+}
+
+/** City rail lines as ribbons on their viaducts. */
+export function lay(pack: Pack) {
+  const points = pack.rail.length / 2;
+  const spot = new Float32Array(points * 2 * 3); // x, z, side
+  const turn = new Float32Array(points * 2 * 2);
+  const colour = new Float32Array(points * 2 * 3);
+  const faces: number[] = [];
+  const at = (i: number) => [pack.rail[i * 2] * pack.unit, -pack.rail[i * 2 + 1] * pack.unit];
+  let p = 0;
+  for (let r = 0; r < pack.railSize.length; r++) {
+    const n = pack.railSize[r];
+    const c = new Color(pack.railColours[pack.railLine[r]]);
+    for (let i = 0; i < n; i++) {
+      const [x, z] = at(p + i);
+      const [ax, az] = at(p + Math.max(0, i - 1));
+      const [bx, bz] = at(p + Math.min(n - 1, i + 1));
+      const long = Math.hypot(bx - ax, bz - az) || 1;
+      for (let s = 0; s < 2; s++) {
+        const v = (p + i) * 2 + s;
+        spot.set([x, z, s ? 1 : -1], v * 3);
+        turn.set([-(bz - az) / long, (bx - ax) / long], v * 2);
+        colour.set([c.r, c.g, c.b], v * 3);
+      }
+      if (i) {
+        const v = (p + i) * 2;
+        faces.push(v - 2, v - 1, v, v - 1, v + 1, v);
+      }
+    }
+    p += n;
+  }
+  return { spot, turn, colour, faces: new Uint32Array(faces) };
 }
 
 const place = (pack: Pack, i: number) => [pack.road[i * 2] * pack.unit, -pack.road[i * 2 + 1] * pack.unit];
