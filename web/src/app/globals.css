@@ -35,11 +35,11 @@ canvas:focus-visible { outline-offset: -3px; }
 .veil, .veil i { position: absolute; inset: 0; pointer-events: none; }
 .veil { z-index: 2; }
 .veil i:nth-child(1) { right: auto; width: calc(var(--left) + 190px); opacity: 0; transition: opacity 0.6s, width 0.7s var(--ease);
-  background: linear-gradient(90deg, rgb(var(--night) / 0.9), rgb(var(--night) / 0.84) 48%, rgb(var(--night) / 0.52) 74%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent); mask-image: linear-gradient(90deg, #000 62%, transparent); }
+  /* No blur here: with a city that moves behind it, a blur is worked out again for every frame. */
+  background: linear-gradient(90deg, rgb(var(--night) / 0.95), rgb(var(--night) / 0.91) 48%, rgb(var(--night) / 0.5) 74%, transparent);
+}
 .with-list .veil i:nth-child(1), .with-camera .veil i:nth-child(1) { opacity: 1; }
-.with-camera .veil i:nth-child(1) { background: linear-gradient(90deg, rgb(var(--night) / 0.93), rgb(var(--night) / 0.89) 68%, rgb(var(--night) / 0.5) 84%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 74%, transparent); mask-image: linear-gradient(90deg, #000 74%, transparent); }
+.with-camera .veil i:nth-child(1) { background: linear-gradient(90deg, rgb(var(--night) / 0.96), rgb(var(--night) / 0.93) 68%, rgb(var(--night) / 0.48) 84%, transparent); }
 .comparing .veil i:nth-child(3) { height: 200px; background: linear-gradient(180deg, rgb(var(--night) / 0.76), rgb(var(--night) / 0.5) 55%, transparent); }
 .veil i:nth-child(2) { top: auto; height: 340px; background: linear-gradient(0deg, rgb(var(--night) / 0.96) 14%, rgb(var(--night) / 0.86) 44%, rgb(var(--night) / 0.4) 74%, transparent); }
 .veil::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 150px; background: linear-gradient(270deg, rgb(var(--night) / 0.74), transparent); }
@@ -211,11 +211,12 @@ select option { color: #14171f; background: #fff; }
 .folded .fold i:last-child, .folded .fold:is(:hover, :focus-visible) i:last-child { rotate: 24deg; }
 .folded .fold:hover i { translate: 2px 0; }
 @media (hover: none) { .fold i { opacity: 0.7; } .fold i:first-child { rotate: 24deg; } .fold i:last-child { rotate: -24deg; } }
-.top, .controls { filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.55)); }
 
 .over { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: clip; }
 .over svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .over path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 7px rgb(255 255 255 / 0.9)); }
+/* Each one is a picture of its own that only moves, so a flight over the city redraws none of them. */
+.dot, .name.on { will-change: transform; }
 .dot { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: auto; visibility: hidden; }
 .dot i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); transform: scale(var(--s)); box-shadow: 0 0 0 1.5px rgb(8 10 16 / 0.55), 0 0 0 5px color-mix(in srgb, var(--c) 24%, transparent), 0 0 18px 3px color-mix(in srgb, var(--c) 60%, transparent); transition: transform 0.3s var(--ease), background-color 0.3s; }
 .dot.across i { --c: var(--d); --s: var(--s2); }
@@ -225,17 +226,17 @@ select option { color: #14171f; background: #fff; }
 .dot:hover { z-index: 10000 !important; }
 .dot:hover i, .dot.met i { transform: scale(calc(var(--s) * 1.3)); }
 .dot.chosen i, .dot.near i { transform: scale(1.15); background: #fff; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 55%, transparent), 0 0 34px 10px color-mix(in srgb, var(--c) 75%, transparent); }
-.photo { position: absolute; left: -46px; bottom: 18px; width: 92px; height: 75px; border-radius: 8px; background-color: #1a1e29; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28), 0 10px 28px rgb(0 0 0 / 0.55); opacity: 0; transform: translateY(8px); transition: opacity 0.3s, transform 0.4s var(--ease); pointer-events: none; }
-.bubble .photo { opacity: 1; transform: none; pointer-events: auto; }
-.tag { position: absolute; left: 0; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: 260px; padding: 0 10px; color: #fff; font-size: 14px; font-weight: 480; line-height: 1.35; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.15s; text-shadow: 0 0 4px rgb(0 0 0 / 0.95), 0 0 12px rgb(0 0 0 / 0.9), 0 0 28px rgb(0 0 0 / 0.9); }
+.photo { position: absolute; left: -46px; bottom: 18px; width: 92px; height: 75px; border-radius: 8px; background-color: #1a1e29; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28), 0 10px 28px rgb(0 0 0 / 0.55); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 0.3s, visibility 0.3s, transform 0.4s var(--ease); pointer-events: none; }
+.bubble .photo { opacity: 1; visibility: inherit; transform: none; pointer-events: auto; }
+.tag { position: absolute; left: 0; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: 260px; padding: 0 10px; color: #fff; font-size: 14px; font-weight: 480; line-height: 1.35; text-align: center; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s, visibility 0.15s; text-shadow: 0 0 4px rgb(0 0 0 / 0.95), 0 0 12px rgb(0 0 0 / 0.9), 0 0 28px rgb(0 0 0 / 0.9); }
 .tag small { display: block; font-size: 12.5px; font-weight: 420; color: rgb(255 255 255 / 0.82); }
 .west .tag { left: var(--shift); transform: none; text-align: left; }
 .east .tag { left: auto; right: var(--shift); transform: none; text-align: right; }
 .comparing .photo, .undated .photo { display: none; }
 .bubble .tag { bottom: 98px; }
 .comparing .bubble .tag, .undated .bubble .tag { bottom: 18px; }
-.dot.near .tag { opacity: 1; }
-@media (hover: hover) { .dot:hover .tag { opacity: 1; } }
+.dot.near .tag { opacity: 1; visibility: inherit; }
+@media (hover: hover) { .dot:hover .tag { opacity: 1; visibility: inherit; } }
 
 .name { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; transition: opacity 0.4s; font-size: 12.5px; font-weight: 520; color: rgb(255 255 255 / 0.94); text-shadow: 0 0 3px #000, 0 0 10px rgb(0 0 0 / 0.95), 0 0 18px rgb(0 0 0 / 0.7); }
 .name.on { opacity: 1; }

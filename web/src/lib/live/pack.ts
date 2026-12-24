@@ -49,26 +49,45 @@ export async function loadPack(folder: string): Promise<Pack> {
 
 const breathe = () => new Promise<void>((done) => setTimeout(done));
 
-/**
- * Walls as one instance per edge, and roofs as triangles, both in the order of the pack (most important
- * building first), so that drawing fewer of them drops the least important ones.
- */
-export async function raise(pack: Pack, most: number) {
+/** A square of the city: its buildings, most important first, so that drawing fewer drops the least important. */
+export type Tile = {
+  x: number; z: number; reach: number; tallest: number; buildings: number;
+  edge: Int16Array; edgeTall: Uint8Array; roof: Int16Array; roofTall: Uint8Array; faces: Uint32Array;
+  /** How many walls and roof corners the first so many buildings take. */
+  wallsUpTo: Uint32Array; facesUpTo: Uint32Array;
+};
+const TILE = 2000;
+
+/** Walls as one instance per edge and roofs as triangles, by tile, so that only what is in view is drawn. */
+export async function raise(pack: Pack, most: number): Promise<Tile[]> {
   const buildings = Math.min(most, pack.size.length);
-  let corners = 0;
-  for (let b = 0; b < buildings; b++) corners += pack.size[b];
-  const edge = new Int16Array(corners * 4);
-  const edgeTall = new Uint8Array(corners * 2);
-  const roof = new Int16Array(pack.corner.buffer, pack.corner.byteOffset, corners * 2);
-  const roofTall = new Uint8Array(corners * 2);
-  const faces = new Uint32Array(corners * 3);
-  const wallsUpTo = new Uint32Array(buildings + 1);
-  const facesUpTo = new Uint32Array(buildings + 1);
-  let start = 0;
-  let face = 0;
+  const home = new Uint32Array(buildings);
+  const starts = new Uint32Array(buildings);
+  const groups = new Map<number, { buildings: number; corners: number }>();
+  for (let b = 0, start = 0; b < buildings; start += pack.size[b++]) {
+    const [col, row] = [0, 1].map((k) => Math.floor((pack.corner[start * 2 + k] * pack.unit) / TILE) + 512);
+    home[b] = col * 1024 + row;
+    starts[b] = start;
+    const group = groups.get(home[b]) ?? { buildings: 0, corners: 0 };
+    group.buildings++;
+    group.corners += pack.size[b];
+    groups.set(home[b], group);
+  }
+  const tiles = new Map<number, Tile & { corner: number; face: number }>();
+  for (const [key, { buildings, corners }] of groups) {
+    const [col, row] = [Math.floor(key / 1024) - 512, (key % 1024) - 512];
+    tiles.set(key, {
+      x: (col + 0.5) * TILE, z: -(row + 0.5) * TILE, reach: TILE * 0.75, tallest: 0, buildings: 0, corner: 0, face: 0,
+      edge: new Int16Array(corners * 4), edgeTall: new Uint8Array(corners * 2), roof: new Int16Array(corners * 2), roofTall: new Uint8Array(corners * 2),
+      faces: new Uint32Array(corners * 3), wallsUpTo: new Uint32Array(buildings + 1), facesUpTo: new Uint32Array(buildings + 1),
+    });
+  }
   for (let b = 0; b < buildings; b++) {
     const n = pack.size[b];
-    const seed = (b * 97 + pack.corner[start * 2]) & 255;
+    const seed = (b * 97 + pack.corner[starts[b] * 2]) & 255;
+    const tile = tiles.get(home[b])!;
+    const { edge, edgeTall, roof, roofTall, faces, corner: start } = tile;
+    roof.set(pack.corner.subarray(starts[b] * 2, (starts[b] + n) * 2), start * 2);
     for (let i = 0; i < n; i++) {
       const from = start + i;
       const to = start + ((i + 1) % n);
@@ -81,23 +100,24 @@ export async function raise(pack: Pack, most: number) {
     }
     if (n === 3 || (n === 4 && convex(roof, start))) {
       for (let i = 1; i < n - 1; i++) {
-        faces[face++] = start;
-        faces[face++] = start + i;
-        faces[face++] = start + i + 1;
+        faces[tile.face++] = start;
+        faces[tile.face++] = start + i;
+        faces[tile.face++] = start + i + 1;
       }
     } else {
       const outline = Array.from({ length: n }, (_, i) => new Vector2(roof[(start + i) * 2], roof[(start + i) * 2 + 1]));
       for (const triangle of ShapeUtils.triangulateShape(outline, [])) {
-        for (const i of triangle) faces[face++] = start + i;
+        for (const i of triangle) faces[tile.face++] = start + i;
       }
     }
-    start += n;
-    wallsUpTo[b + 1] = start;
-    facesUpTo[b + 1] = face;
+    tile.corner += n;
+    tile.tallest = Math.max(tile.tallest, pack.height[b] * 2);
+    tile.wallsUpTo[++tile.buildings] = tile.corner;
+    tile.facesUpTo[tile.buildings] = tile.face;
     // Lets the page draw and answer while the city is being put together.
     if (b % 6000 === 5999) await breathe();
   }
-  return { buildings, edge, edgeTall, roof, roofTall, faces: faces.subarray(0, face), wallsUpTo, facesUpTo };
+  return [...tiles.values()].map((tile) => ({ ...tile, faces: tile.faces.subarray(0, tile.face) }));
 }
 
 function convex(points: Int16Array, start: number) {

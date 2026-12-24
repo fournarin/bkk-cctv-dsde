@@ -3,7 +3,7 @@ const AIR = /* glsl */ `
 uniform vec3 uSun, uSunColour, uSkyTop, uSkyLow, uAmbient, uLand, uEye;
 uniform float uNight, uHaze, uShade;
 uniform mat4 uShadowMatrix;
-uniform highp sampler2D uShadowMap;
+uniform highp sampler2DShadow uShadowMap;
 uniform vec4 uFocus; // x, z, reach, strength
 uniform vec3 uPointer; // x, z, strength
 
@@ -25,13 +25,13 @@ float lit(vec3 at, float slope) {
   vec3 p = (uShadowMatrix * vec4(at, 1.0)).xyz * 0.5 + 0.5;
   if (p.x < 0.002 || p.x > 0.998 || p.y < 0.002 || p.y > 0.998) return 1.0;
   float size = float(textureSize(uShadowMap, 0).x);
-  // Sixteen neighbours, the outer ones weighed by how far the point has moved into its square: a soft edge without steps.
-  vec2 spot = p.xy * size - 0.5, part = fract(spot);
-  float open = 0.0;
-  for (int i = -1; i <= 2; i++) for (int j = -1; j <= 2; j++) {
-    vec2 w = vec2(i == -1 ? 1.0 - part.x : i == 2 ? part.x : 1.0, j == -1 ? 1.0 - part.y : j == 2 ? part.y : 1.0);
-    open += w.x * w.y * step(p.z - 0.0005 - slope * 0.0014, texture(uShadowMap, (floor(spot) + vec2(i, j) + 0.5) / size).r);
-  }
+  // Sixteen neighbours in four looks: each look falls between two pairs, as far as each pair counts, for a soft edge without steps.
+  vec2 spot = p.xy * size - 0.5, part = fract(spot), whole = floor(spot) + 0.5;
+  vec2 w0 = 2.0 - part, w1 = 1.0 + part;
+  vec2 a = (whole - 1.0 + 1.0 / w0) / size, b = (whole + 1.0 + part / w1) / size;
+  float depth = p.z - 0.0005 - slope * 0.0014;
+  float open = w0.x * w0.y * texture(uShadowMap, vec3(a, depth)) + w1.x * w0.y * texture(uShadowMap, vec3(b.x, a.y, depth))
+    + w0.x * w1.y * texture(uShadowMap, vec3(a.x, b.y, depth)) + w1.x * w1.y * texture(uShadowMap, vec3(b, depth));
   float edge = smoothstep(0.5, 0.42, max(abs(p.x - 0.5), abs(p.y - 0.5)));
   return mix(1.0, open / 9.0, uShade * edge);
 }

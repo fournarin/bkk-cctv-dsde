@@ -77,7 +77,12 @@ export const busyAt = (index: number, minute: number, kind: When) => curves[kind
 export const busyCount = (minute: number, kind: When) => curves[kind].filter((_, i) => busyAt(i, minute, kind) >= BUSY).length;
 /** Places with something to show at a minute. */
 export const seenCount = (minute: number, kind: When) => curves[kind].filter((_, i) => !Number.isNaN(busyAt(i, minute, kind))).length;
-export const cityCurve = (kind: When) => together(cameras.map((_, i) => i), kind);
+const skylines = new Map<When, number[]>();
+/** All places as one line; kept, because the bar at the bottom asks for it every minute of a day that plays. */
+export function cityCurve(kind: When) {
+  if (!skylines.has(kind)) skylines.set(kind, together(cameras.map((_, i) => i), kind));
+  return skylines.get(kind)!;
+}
 
 /** Several cameras as one, each with equal weight. */
 export function together(indexes: number[], kind: When) {

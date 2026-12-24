@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { cameras, clamp, type When } from "@/lib/day";
 import { colourOf, type Lens } from "@/lib/lens";
 import { airAt, moonAt, sunAt } from "./light";
-import { ground, lay, loadPack, type Named, pave, raise } from "./pack";
+import { ground, lay, loadPack, type Named, pave, raise, type Tile } from "./pack";
 import * as S from "./shaders";
 import { View } from "./view";
 
@@ -10,6 +10,8 @@ export type Moment = { minute: number; kind: When };
 export const spots = cameras.map((c) => ground(c.lon, c.lat));
 
 type Uniforms = Record<string, THREE.IUniform>;
+/** The buildings of one tile in one picture; how many of them are drawn, from 0 to 1. */
+type Part = { show: (share: number, away?: number) => void };
 
 /** One side of the picture: its own hour, light, shadow and traffic. */
 class Side {
@@ -20,11 +22,14 @@ class Side {
   readonly cast = new THREE.Matrix4();
   air = airAt(sunAt(720));
   private drawn = "";
+  /** The ground the shadow covers: its middle and half its width. */
+  reach = { x: 0, z: 0, wide: 0 };
 
   constructor(size: number) {
-    this.target = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat });
     const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
-    depth.minFilter = depth.magFilter = THREE.NearestFilter;
+    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    depth.compareFunction = THREE.LessEqualCompare; // the graphics card compares and softens by itself
     this.target.depthTexture = depth;
   }
 
@@ -49,6 +54,7 @@ class Side {
     const key = [x, z, step, this.sun.x.toFixed(3), this.sun.y.toFixed(3), rise.toFixed(3)].join();
     if (key === this.drawn) return false;
     this.drawn = key;
+    this.reach = { x, z, wide };
     const back = wide * 1.35 + 500;
     const eye = new THREE.OrthographicCamera(-wide, wide, wide, -wide, 1, back * 2);
     eye.position.set(x, 0, z).addScaledVector(this.sun, back);
@@ -79,11 +85,18 @@ export class City {
   private casting = new THREE.Scene();
   private sides: Side[];
   private shared: Uniforms;
-  private buildings: { count: number; most: number; set: (n: number) => void } | null = null;
-  private ratio: number;
+  private blocks: { tile: Tile; ball: THREE.Sphere; seen: Part; cast: Part }[] = [];
+  private frustum = new THREE.Frustum();
+  private matrix = new THREE.Matrix4();
+  /** Pixels for each point of the screen, at rest and while moving. */
+  private sharp: number;
+  private quick: number;
+  /** Share of the buildings that are drawn. */
+  private detail = 1;
   private raf = 0;
   private last = 0;
-  private slow = 0;
+  private pace: number[] = [];
+  private stirring = false;
   private rise = { from: 0, start: 0, long: 1 };
   private stale = true;
   private small: boolean;
@@ -94,8 +107,9 @@ export class City {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders finish the colour themselves
-    this.ratio = Math.min(devicePixelRatio, this.small ? 2 : 1.75);
-    this.renderer.setPixelRatio(this.ratio);
+    this.sharp = Math.min(devicePixelRatio, this.small ? 2 : 1.75);
+    this.quick = Math.min(this.sharp, 1.4);
+    this.renderer.setPixelRatio(this.sharp);
     const size = this.small ? 2048 : 4096;
     this.sides = [new Side(size), new Side(size)];
     const v3 = () => ({ value: new THREE.Vector3() });
@@ -122,8 +136,9 @@ export class City {
       scene.add(mesh);
       return mesh;
     };
-    const flat = { depthTest: false, depthWrite: false };
-    add(new THREE.PlaneGeometry(2, 2), this.material(S.skyVertex, S.skyFragment, flat), 0);
+    // Buildings come first, then the sky and the ground, so that little is painted twice.
+    const flat = { depthWrite: false };
+    add(new THREE.PlaneGeometry(2, 2), this.material(S.skyVertex, S.skyFragment, flat), 1.5);
     const plain = (points: Int16Array | Float32Array, faces: Uint32Array | number[]) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("corner", new THREE.BufferAttribute(points, 2));
@@ -131,9 +146,9 @@ export class City {
       return g;
     };
     const wide = 180000;
-    add(plain(new Float32Array([-wide, -wide, wide, -wide, wide, wide, -wide, wide]), [0, 1, 2, 0, 2, 3]), this.material(S.flatVertex, S.landFragment(false), flat), 1);
-    add(plain(pack.park, pack.parkFaces), this.material(S.flatVertex, S.landFragment(true), flat), 2);
-    add(plain(pack.water, pack.waterFaces), this.material(S.flatVertex, S.waterFragment, flat), 3);
+    add(plain(new Float32Array([-wide, -wide, wide, -wide, wide, wide, -wide, wide]), [0, 1, 2, 0, 2, 3]), this.material(S.flatVertex, S.landFragment(false), flat), 2);
+    add(plain(pack.park, pack.parkFaces), this.material(S.flatVertex, S.landFragment(true), flat), 3);
+    add(plain(pack.water, pack.waterFaces), this.material(S.flatVertex, S.waterFragment, flat), 4);
 
     const road = pave(pack, spots);
     const ribbon = new THREE.BufferGeometry();
@@ -143,7 +158,7 @@ export class City {
     ribbon.setIndex(new THREE.BufferAttribute(road.faces, 1));
     const roadVertex = S.roadVertex(cameras.length);
     add(ribbon, this.material(roadVertex, S.roadFragment(false), { ...flat, uniforms: { ...this.shared, uWide: { value: 1 } } }), 5);
-    const glow = { ...flat, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor };
+    const glow = { ...flat, depthTest: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor };
     add(ribbon, this.material(roadVertex, S.roadFragment(true), { ...glow, uniforms: { ...this.shared, uWide: { value: 4.5 } } }), 6);
     const line = lay(pack);
     const track = new THREE.BufferGeometry();
@@ -151,41 +166,45 @@ export class City {
     track.setAttribute("turn", new THREE.BufferAttribute(line.turn, 2));
     track.setAttribute("colour", new THREE.BufferAttribute(line.colour, 3));
     track.setIndex(new THREE.BufferAttribute(line.faces, 1));
-    this.rail = add(track, this.material(S.railVertex, S.railFragment), 12);
+    this.rail = add(track, this.material(S.railVertex, S.railFragment), 6);
     this.names = { stations: pack.stations, roads: pack.roads };
     this.stale = true;
 
-    const built = await raise(pack, this.small ? 42000 : pack.size.length);
-    const walls = new THREE.InstancedBufferGeometry();
-    walls.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
-    walls.setIndex([0, 1, 2, 0, 2, 3]);
-    walls.setAttribute("edge", new THREE.InstancedBufferAttribute(built.edge, 4));
-    walls.setAttribute("tall", new THREE.InstancedBufferAttribute(built.edgeTall, 2));
-    const roofs = new THREE.BufferGeometry();
-    roofs.setAttribute("corner", new THREE.BufferAttribute(built.roof, 2));
-    roofs.setAttribute("tall", new THREE.BufferAttribute(built.roofTall, 2));
-    roofs.setIndex(new THREE.BufferAttribute(built.faces, 1));
-    add(walls, this.material(S.wallVertex(false), S.wallFragment), 10);
-    add(roofs, this.material(S.roofVertex(false), S.roofFragment), 11);
+    const tiles = await raise(pack, this.small ? 42000 : pack.size.length);
+    const quad = new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3);
+    const order = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
+    const [wall, roof] = [this.material(S.wallVertex(false), S.wallFragment), this.material(S.roofVertex(false), S.roofFragment)];
     // The same buildings once more, only as deep as the sun sees them.
-    const castWalls = walls.clone() as THREE.InstancedBufferGeometry;
-    const castRoofs = roofs.clone();
-    for (const [copy, from] of [[castWalls, walls], [castRoofs, roofs]] as const) {
-      for (const name of Object.keys(from.attributes)) copy.setAttribute(name, from.getAttribute(name));
-      copy.setIndex(from.getIndex());
-    }
-    add(castWalls, this.material(S.wallVertex(true), S.shadowFragment), 0, this.casting);
-    add(castRoofs, this.material(S.roofVertex(true), S.shadowFragment), 0, this.casting);
-    const set = (n: number) => {
-      walls.instanceCount = built.wallsUpTo[n];
-      roofs.setDrawRange(0, built.facesUpTo[n]);
-      const cast = Math.min(n, 60000);
-      castWalls.instanceCount = built.wallsUpTo[cast];
-      castRoofs.setDrawRange(0, built.facesUpTo[cast]);
-      if (this.buildings) this.buildings.count = n;
-    };
-    this.buildings = { count: built.buildings, most: built.buildings, set };
-    set(built.buildings);
+    const cast = { colorWrite: false };
+    const [castWall, castRoof] = [this.material(S.wallVertex(true), S.shadowFragment, cast), this.material(S.roofVertex(true), S.shadowFragment, cast)];
+    this.blocks = tiles.map((tile) => {
+      const edge = new THREE.InstancedBufferAttribute(tile.edge, 4);
+      const edgeTall = new THREE.InstancedBufferAttribute(tile.edgeTall, 2);
+      const corner = new THREE.BufferAttribute(tile.roof, 2);
+      const cornerTall = new THREE.BufferAttribute(tile.roofTall, 2);
+      const faces = new THREE.BufferAttribute(tile.faces, 1);
+      const pair = (scene: THREE.Scene, wallLook: THREE.Material, roofLook: THREE.Material) => {
+        const walls = new THREE.InstancedBufferGeometry();
+        walls.setAttribute("position", quad).setAttribute("edge", edge).setAttribute("tall", edgeTall).setIndex(order);
+        const roofs = new THREE.BufferGeometry();
+        roofs.setAttribute("corner", corner).setAttribute("tall", cornerTall).setIndex(faces);
+        const meshes = [add(walls, wallLook, 0, scene), add(roofs, roofLook, 1, scene)];
+        return {
+          show(share: number, away = 0) {
+            const n = Math.ceil(tile.buildings * share);
+            walls.instanceCount = tile.wallsUpTo[n];
+            roofs.setDrawRange(0, tile.facesUpTo[n]);
+            meshes.forEach((mesh, i) => {
+              mesh.visible = n > 0;
+              // Nearest first, so that what stands behind costs nothing.
+              mesh.renderOrder = i + Math.min(0.99, away / 1e5);
+            });
+          },
+        };
+      };
+      const ball = new THREE.Sphere(new THREE.Vector3(tile.x, tile.tallest / 2, tile.z), Math.hypot(tile.reach, tile.tallest / 2));
+      return { tile, ball, seen: pair(this.scene, wall, roof), cast: pair(this.casting, castWall, castRoof) };
+    });
     this.stale = true;
   }
 
@@ -202,8 +221,8 @@ export class City {
 
   /** Says that something other than the eye has changed. */
   change() {
-    this.sides.forEach((side, i) => side.set(this.moments[i], this.lens));
-    this.stale = true;
+    this.sides.forEach((side, i) => (i === 0 || this.cut !== null) && side.set(this.moments[i], this.lens));
+    this.stale = this.stirring = true;
   }
   touch() {
     this.stale = true;
@@ -216,33 +235,64 @@ export class City {
   }
 
   start() {
+    let shown = 0;
+    let stirred = 0;
     const frame = (time: number) => {
       this.raf = requestAnimationFrame(frame);
-      const ms = Math.min(100, time - this.last || 16);
+      const gap = time - this.last || 16;
       this.last = time;
       const rising = clamp((performance.now() - this.rise.start) / this.rise.long, 0, 1);
+      const ms = Math.min(100, gap);
       const moving = this.view.step(ms, this.still);
-      if (this.still && !moving && !this.stale && this.shared.uRise.value === rising) return;
+      if (moving || this.stirring || rising < 1) stirred = time;
+      this.stirring = false;
+      const busy = time - stirred < 220;
+      if (this.still && !moving && !this.stale && this.shared.uRise.value === rising && !this.sharpen(false)) return;
+      // At rest only the water and the headlights move: half the frames are enough, and the picture is at its sharpest.
+      if (!busy && !this.stale && time - shown < 30) return;
       this.stale = false;
       this.shared.uRise.value = rising;
-      if (!this.still) this.shared.uClock.value += ms / 1000;
-      this.keepSmooth(ms, rising);
-      this.draw(ms);
+      if (!this.still) this.shared.uClock.value += Math.min(100, time - shown) / 1000;
+      this.sharpen(busy && !this.still);
+      if (busy && !this.still) this.keepSmooth(gap, rising);
+      this.draw(Math.min(100, time - shown));
+      shown = time;
       this.onframe?.();
     };
     this.raf = requestAnimationFrame(frame);
   }
 
-  /** Drops the least important buildings, then sharpness, on machines that cannot keep up. */
-  private keepSmooth(ms: number, rising: number) {
-    if (this.still || !this.buildings || rising < 1 || document.hidden) return;
-    this.slow = clamp(this.slow + (ms > 24 ? 1 : -0.6), 0, 60);
-    if (this.slow < 45) return;
-    this.slow = 0;
-    if (this.buildings.count > 26000) this.buildings.set(Math.round(this.buildings.count * 0.6));
-    else if (this.ratio > 1) {
-      this.ratio = Math.max(1, this.ratio - 0.35);
-      this.renderer.setPixelRatio(this.ratio);
+  /** Fewer pixels while the picture moves, all of them once it rests. True when that changed something. */
+  private sharpen(moving: boolean) {
+    const ratio = moving ? Math.min(this.quick, this.sharp) : this.sharp;
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) < 0.01) return false;
+    this.renderer.setPixelRatio(ratio);
+    return true;
+  }
+
+  /** Finds the sharpness, and then the number of buildings, that this machine can move at full speed. */
+  private keepSmooth(gap: number, rising: number) {
+    if (!this.blocks.length || rising < 1 || document.hidden || gap > 250) return;
+    this.pace.push(gap);
+    if (this.pace.length < 20) return;
+    const mean = this.pace.reduce((a, b) => a + b, 0) / this.pace.length;
+    this.pace = [];
+    if (mean < 18.5) return;
+    if (this.quick > this.sharp * 0.6) this.quick = Math.max(this.sharp * 0.6, this.quick * (mean > 26 ? 0.82 : 0.91));
+    else this.detail = Math.max(0.35, this.detail * 0.85);
+  }
+
+  /** Leaves out what is behind the eye, and the small buildings of the parts that are far away. */
+  private choose() {
+    const { camera } = this.view;
+    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { ball, seen } of this.blocks) {
+      if (!this.frustum.intersectsSphere(ball)) {
+        seen.show(0);
+        continue;
+      }
+      const away = Math.max(0, camera.position.distanceTo(ball.center) - ball.radius);
+      seen.show(Math.min(1, (6500 / Math.max(1, away)) ** 1.5) * this.detail, away);
     }
   }
 
@@ -260,12 +310,19 @@ export class City {
     shared.uPixel.value = (2 * Math.tan((view.camera.fov * Math.PI) / 360)) / view.size.height;
     shared.uUnproject.value.multiplyMatrices(view.camera.matrixWorld, view.camera.projectionMatrixInverse);
 
+    this.choose();
     const { width, height } = view.size;
     const cut = this.cut === null ? width : Math.round(width * this.cut);
     this.sides.forEach((side, i) => {
       if (i === 1 && this.cut === null) return;
       const shade = clamp((side.sun.y - 0.03) / 0.08, 0, 1);
-      if (this.buildings && shade > 0 && side.aim(view, shared.uRise.value)) {
+      renderer.initRenderTarget(side.target); // an empty shadow has to exist before anything may ask it
+      if (this.blocks.length && shade > 0 && side.aim(view, shared.uRise.value)) {
+        const { x, z, wide } = side.reach;
+        for (const { tile, cast } of this.blocks) {
+          const near = Math.max(Math.abs(tile.x - x), Math.abs(tile.z - z)) < wide * 1.5 + tile.reach;
+          cast.show(near ? (wide > 3000 ? 0.45 : 1) * this.detail : 0);
+        }
         shared.uCast.value.copy(side.cast);
         shared.uShadowMap.value = null;
         renderer.setRenderTarget(side.target);
@@ -283,7 +340,7 @@ export class City {
       put("uLand", air.land);
       shared.uSun.value.copy(side.sun.y > -0.06 ? side.sun : side.moon);
       shared.uNight.value = air.night;
-      shared.uShade.value = this.buildings ? shade : 0;
+      shared.uShade.value = this.blocks.length ? shade : 0;
       shared.uShadowMatrix.value.copy(side.cast);
       shared.uShadowMap.value = side.target.depthTexture;
       shared.uPlace.value = side.place;
@@ -296,7 +353,7 @@ export class City {
   }
 
   get built() {
-    return this.buildings !== null;
+    return this.blocks.length > 0;
   }
 
   stop() {

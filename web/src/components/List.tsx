@@ -32,6 +32,21 @@ function Figure({ t, lens, value }: { t: Copy; lens: Lens; value: number }) {
   return <span style={{ color: colour }}>{text}</span>;
 }
 
+/** One place. Its figure is hourly, so most of the time a day that plays leaves it alone. */
+const Row = memo(function Row({ t, lang, lens, index, n, kind, value, near, onPick, onPoint }: {
+  t: Copy; lang: Lang; lens: Lens; index: number; n: number; kind: When; value: number; /** Found by the road it is on, which is then shown. */ near: boolean;
+  onPick: (index: number) => void; onPoint: (index: number | null) => void;
+}) {
+  return (
+    <li style={wait(n)} onPointerEnter={() => onPoint(index)}>
+      <button data-place={index} onClick={() => onPick(index)}>
+        <b>{cameras[index][lang]}{near && <small>{ownOf(index).road?.[lang === "th" ? 0 : 1]}</small>}</b><Spark index={index} kind={kind} />
+        <Figure t={t} lens={lens} value={value} />
+      </button>
+    </li>
+  );
+});
+
 /** All 99 places in words: search, sort by what the map shows, or go through the unusual hours. */
 export function List({ t, lang, lens, minute, order, kind, shown, picking, except, open, onOpen, onPick, onCell, onPoint, children }: {
   t: Copy; lang: Lang; lens: Lens; minute: number; /** The time the rows are sorted by: it stands still while the day plays. */ order: number; kind: When;
@@ -117,16 +132,9 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
               <span className="two"><i>{o.seen.toFixed(1)}</i>{t.others} {o.usual.toFixed(1)}</span>
             </button>
           </li>
-        )) : rows.map(({ index, rank }, n) => {
-          return (
-            <li key={index} style={wait(n)} onPointerEnter={() => onPoint(index)}>
-              <button data-place={index} onClick={() => onPick(index)}>
-                <b>{cameras[index][lang]}{rank === 2 && <small>{ownOf(index).road?.[lang === "th" ? 0 : 1]}</small>}</b><Spark index={index} kind={kind} />
-                <Figure t={t} lens={lens} value={measure(lens, index, minute, kind)} />
-              </button>
-            </li>
-          );
-        })}
+        )) : rows.map(({ index, rank }, n) => (
+          <Row key={index} t={t} lang={lang} lens={lens} index={index} n={n} kind={kind} value={measure(lens, index, minute, kind)} near={rank === 2} onPick={onPick} onPoint={onPoint} />
+        ))}
         {none && <li className="none">{word ? t.none : t.noPictures}</li>}
       </ul>
     </section>

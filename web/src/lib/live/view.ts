@@ -21,6 +21,10 @@ export class View {
   private shift = { left: 0, bottom: 0 };
   private flight: { from: Pose; to: Pose; start: number; long: number; hop: number } | null = null;
   size = { width: 1, height: 1 };
+  /** Where the shift for the panels stands at the moment. */
+  get edge() {
+    return `${this.shift.left.toFixed(1)} ${this.clear.left} ${this.shift.bottom.toFixed(1)}`;
+  }
 
   resize(width: number, height: number) {
     this.size = { width, height };

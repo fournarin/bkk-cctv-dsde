@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copy, LABELS } from "@/lib/copy";
 import { BUSY, busyAt, busyCount, cameras, clamp, clock, curveOf, FIRST, LAST, peakHour, seenCount, together, type Kind, type When } from "@/lib/day";
 import { choose, useLang } from "@/lib/lang";
-import { colourOf, type Lens } from "@/lib/lens";
+import type { Lens } from "@/lib/lens";
 import { City, spots } from "@/lib/live/city";
 import { hands } from "@/lib/live/hands";
 import { along, over, type Ground } from "@/lib/live/over";
@@ -12,8 +12,9 @@ import { ground, type Named } from "@/lib/live/pack";
 import { HOME, type Pose } from "@/lib/live/view";
 import { type Ask, type Cell, DARK, hourOf, kindOf, copyLink, save, table } from "@/lib/week";
 import { About } from "./About";
-import { against, figure, picture } from "@/lib/show";
+import { against } from "@/lib/show";
 import { Camera } from "./Camera";
+import { Dot, Names } from "./Dots";
 import { Curve, Heat, HourAxis } from "./Curve";
 import { Dock, type Compare } from "./Dock";
 import { Icon } from "./Icon";
@@ -91,6 +92,7 @@ export function Home() {
   const before = useRef<{ minute: number; kind: When; lens: Lens }>({ minute: EVENING, kind: "work", lens: "now" });
 
   const minute = minutes[0];
+  const hour = hourOf(minute);
   const route = useMemo(() => (drawn ? along(line) : []), [drawn, line]);
   const labels = useMemo(
     () => [
@@ -256,6 +258,16 @@ export function Home() {
     setPicked(index);
     fly({ x: spots[index][0], z: spots[index][1], far: 1750, tilt: 38, turn: (city.current?.view.now.turn ?? 0) + 55 }, 2.8);
   }, [choosing, picked, drawn, fly, settle]);
+
+  // The same function for as long as the page is open, so that 99 dots and rows need not be drawn again for it.
+  const picking = useRef(pick);
+  useEffect(() => {
+    picking.current = pick;
+  });
+  const onPick = useCallback((i: number) => {
+    setSearching(false);
+    picking.current(i);
+  }, []);
 
   const showKind = (k: When) => {
     setKind(k);
@@ -541,15 +553,7 @@ export function Home() {
   const title = none ? t.noHour : lens === "now" ? t.now(busyCount(minute, kind), seenCount(minute, kind)) : lens === "rush" ? t.rush : t.peak(peaks.filter((h) => h < 12).length, peaks.filter((h) => h >= 15).length);
   const under = lens === "now" ? (minute >= 1120 ? t.dark : t.nowSub(kind)) : lens === "rush" ? t.rushSub : kind === 2 ? `${t.peakSub(kind)} ${t.gapDay}` : t.peakSub(kind);
 
-  /** What a dot says when it is pointed at: the same as its row in the list. */
-  const says = (i: number, m: number, k: When) => {
-    if (lens === "now") return against(t, busyAt(i, m, k));
-    const hour = peakHour(i, k);
-    return lens === "rush" ? figure(t, lens, cameras[i].ratio).text : Number.isNaN(hour) ? t.noData : t.peaksAt(clock(hour * 60));
-  };
-
   const routeLine = route.length ? together(route, kind) : null;
-  const hour = hourOf(minute);
   const cells: Cell[] = picked === null ? []
     : versus !== null ? [picked, versus].map((index) => ({ index, day: kind, hour }))
     : compare === "time" && hourOf(minutes[1]) !== hour ? minutes.map((m) => ({ index: picked, day: kind, hour: hourOf(m) }))
@@ -567,24 +571,13 @@ export function Home() {
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={t.map} />
       <div ref={layer} className="over">
         <svg aria-hidden="true"><path /></svg>
-        {labels.map(({ p, sort }) => <span key={sort + p[0] + p[2]} className={`name ${sort}`}>{p[lang === "th" ? 0 : 1]}</span>)}
-        {cameras.map((c, i) => {
-          const right = compare === "time" ? minutes[1] : minute;
-          const level = busyAt(i, minute, leftKind);
-          const other = busyAt(i, right, rightKind);
-          const size = (v: number) => (lens === "now" && v > 1 ? Math.min(1.7, 0.75 + (v - 1) * 0.9) : 0.75);
-          const colours = { "--s": size(level), "--s2": size(other), "--c": colourOf(lens, i, minute, leftKind).colour, "--d": colourOf(lens, i, right, rightKind).colour };
-          return (
-            <button
-              key={c.id} tabIndex={-1} className={`dot ${picked === i || versus === i ? "chosen" : ""} ${route.includes(i) ? "met" : ""}`}
-              style={colours as React.CSSProperties} onClick={() => pick(i)} aria-label={c[lang]}
-            >
-              <i />
-              <span className="photo" style={state === "ready" && dated ? picture(i, minute) : undefined} />
-              <span className="tag">{c[lang]}<small className="here">{says(i, minute, leftKind)}</small><small className="there">{says(i, right, rightKind)}</small></span>
-            </button>
-          );
-        })}
+        <Names labels={labels} lang={lang} />
+        {cameras.map((c, i) => (
+          <Dot
+            key={c.id} t={t} lang={lang} lens={lens} index={i} minute={hour * 60} kind={leftKind} minute2={hourOf(compare === "time" ? minutes[1] : minute) * 60} kind2={rightKind}
+            photo={state === "ready" && dated ? Math.round(minute / 30) * 30 : null} chosen={picked === i || versus === i} met={route.includes(i)} onPick={onPick}
+          />
+        ))}
       </div>
 
       <div className="veil" aria-hidden="true"><i /><i /><i /></div>
@@ -624,7 +617,7 @@ export function Home() {
           if (on) setFolded(false);
           if (!on) setChoosing(false);
         }}
-        onPick={(i) => { setSearching(false); pick(i); }} onCell={(i, d, h) => { setSearching(false); visit(i, d, h); }}
+        onPick={onPick} onCell={(i, d, h) => { setSearching(false); visit(i, d, h); }}
         onPoint={point}
       >
         <header>
