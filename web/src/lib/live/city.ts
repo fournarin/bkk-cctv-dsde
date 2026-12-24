@@ -96,9 +96,10 @@ export class City {
   private raf = 0;
   private last = 0;
   private pace: number[] = [];
-  /** Fast stretches in a row, and how many it takes to ask for more again. */
+  /** The last step down, until the next look says whether it helped. */
+  private tried: { mean: number; quick: number; detail: number } | null = null;
+  private wait = 0;
   private calm = 0;
-  private patience = 6;
   private stirring = false;
   private rise = { from: 0, start: 0, long: 1 };
   private stale = true;
@@ -280,18 +281,24 @@ export class City {
     if (this.pace.length < 20) return;
     const mean = this.pace.reduce((a, b) => a + b, 0) / this.pace.length;
     this.pace = [];
-    if (mean < 18.5) {
-      // Fast again, as when another program has stopped: give back in turn what was taken, more carefully each time.
-      if (++this.calm < this.patience || (this.detail === 1 && this.quick >= Math.min(this.sharp, 1.4))) return;
+    const tried = this.tried;
+    this.tried = null;
+    // When a step did not help, the map is not what is slow: take it back, and leave the picture alone for a while.
+    if (tried && mean > tried.mean * 0.92) {
+      [this.quick, this.detail] = [tried.quick, tried.detail];
+      this.wait = 40;
+    } else if (this.wait > 0) this.wait--;
+    else if (mean > 20) {
+      this.tried = { mean, quick: this.quick, detail: this.detail };
+      this.calm = -24;
+      if (this.quick > this.sharp * 0.6) this.quick = Math.max(this.sharp * 0.6, this.quick * 0.8);
+      else this.detail = Math.max(0.35, this.detail * 0.75);
+    } else if (mean < 18 && ++this.calm > 12) {
+      // Fast for a long time: give back what was taken, last things first.
       this.calm = 0;
-      if (this.detail < 1) this.detail = Math.min(1, this.detail / 0.85);
-      else this.quick = Math.min(this.sharp, 1.4, this.quick * 1.1);
-      return;
+      if (this.detail < 1) this.detail = Math.min(1, this.detail / 0.75);
+      else this.quick = Math.min(this.sharp, 1.4, this.quick / 0.8);
     }
-    if (this.calm < 6) this.patience = Math.min(48, this.patience + 3);
-    this.calm = 0;
-    if (this.quick > this.sharp * 0.6) this.quick = Math.max(this.sharp * 0.6, this.quick * (mean > 26 ? 0.82 : 0.91));
-    else this.detail = Math.max(0.35, this.detail * 0.85);
   }
 
   /** Leaves out what is behind the eye, and the small buildings of the parts that are far away. */
