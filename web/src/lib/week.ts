@@ -82,7 +82,7 @@ export function windows(indexes: number[], { hours: length, kind, from, to }: As
     if (!known.length) continue;
     const level = mean(known);
     const held = seen.filter((v, i) => v !== null && v < mean(there(levels[i]))).length;
-    spans.push({ start: day.hours[s], end: day.hours[s] + length, level, held, days: known.length, clear: level <= 0.85 && held === known.length });
+    spans.push({ start: day.hours[s], end: day.hours[s] + length, level, held, days: known.length, clear: level <= 0.85 && held === days.length });
   }
   const apart = (a: Span, b: Span) => a.end <= b.start || a.start >= b.end;
   const busiest = spans.reduce((a, b) => (b.level > a.level ? b : a));

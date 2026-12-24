@@ -269,9 +269,17 @@ export function Home() {
   useEffect(() => {
     latest.current = visit;
   });
+  /** The address to be at once the browser has gone back by itself; the page is already there. */
+  const returning = useRef<string | null>(null);
   useEffect(() => {
     if (state === "loading") return;
     const open = () => {
+      const back = returning.current;
+      returning.current = null;
+      if (back !== null) {
+        if (back && location.hash !== back) history.replaceState(history.state, "", back);
+        return;
+      }
       setChoosing(false);
       const asked = new URLSearchParams(location.hash.slice(1));
       const number = (name: string) => (asked.has(name) && Number.isFinite(Number(asked.get(name))) ? Number(asked.get(name)) : null);
@@ -308,21 +316,48 @@ export function Home() {
   // The address follows the camera on the screen, so a reload or a bookmark comes back to it, and Back leaves it.
   const wrote = useRef<string | null>(null);
   useEffect(() => {
-    if (state === "loading") return;
+    if (state === "loading" || stop !== null) return;
     const now = picked === null ? (drawing && route.length ? `#${routeLink(line)}&day=${kind}&hour=${hourOf(minute)}` : "") : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}`;
     const first = wrote.current === null;
     const what = (hash: string | null) => /^#(camera|route)/.exec(hash ?? "")?.[1];
+    const moved = what(now) !== what(wrote.current);
     const opened = now && what(now) !== what(wrote.current);
     // While the day plays only what is open matters, not every hour that goes by.
     if (playing && what(now) === what(wrote.current)) return;
     wrote.current = now;
     if (first || location.hash === now || (!now && !what(location.hash))) return;
     try {
-      history[opened ? "pushState" : "replaceState"](null, "", now || location.pathname + location.search);
+      const here = now || location.pathname + location.search;
+      if (moved && history.state && what(history.state.from) === what(now) && "from" in history.state) {
+        // Closing something is going back to what it was opened from.
+        returning.current = now;
+        history.back();
+      } else if (opened && !history.state?.sheet) history.pushState({ from: location.hash }, "", here);
+      else history.replaceState(opened ? { from: "" } : history.state, "", here);
     } catch {
       // Some embedded pages may not change their address; nothing else depends on it.
     }
-  }, [state, playing, picked, versus, kind, minute, drawing, route, line]);
+  }, [state, stop, playing, picked, versus, kind, minute, drawing, route, line]);
+  // On a phone the search covers the page, so Back should close it.
+  useEffect(() => {
+    if (!searching || innerWidth >= 760 || history.state?.sheet || location.hash.startsWith("#camera")) return;
+    try {
+      history.pushState({ sheet: true }, "", location.href);
+    } catch {
+      return;
+    }
+    const shut = () => setSearching(false);
+    addEventListener("popstate", shut);
+    return () => removeEventListener("popstate", shut);
+  }, [searching]);
+  useEffect(() => {
+    const map = city.current;
+    // A finished route is shown whole, beside the panel or above it.
+    if (!map || picked !== null || !route.length || line.length < 2) return;
+    const [xs, zs] = [line.map((p) => p.x), line.map((p) => p.z)];
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    fly({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, far: clamp(Math.hypot(x1 - x0, z1 - z0) * (innerWidth < 760 ? 6 : 2.4), 2600, 30000), tilt: 62 }, 1.6);
+  }, [route, line, picked, fly]);
 
   const point = useCallback((index: number | null) => {
     const map = city.current;
@@ -339,7 +374,7 @@ export function Home() {
     // Back to the row it was opened from, or to the map.
     const from = live.current.picked[0];
     if (document.activeElement?.closest(".panel")) requestAnimationFrame(() => {
-      const row = document.querySelector<HTMLElement>(`.list[data-shown="true"] [data-place="${from}"]`);
+      const row = document.querySelector<HTMLElement>(`:is(.list[data-shown="true"], .camera) [data-place="${from}"]`);
       (row ?? canvas.current)?.focus({ preventScroll: !row });
     });
   }, []);
@@ -377,8 +412,9 @@ export function Home() {
     setCompare(c);
     setCut(0.5);
     if (!compare && stop === null) before.current = { minute: opening.current ? EVENING : minute, kind, lens };
+    if (!c) setLens(before.current.lens);
     showKind(c === "days" ? kindOf(before.current.kind) : before.current.kind);
-    if (lens === "rush" || (c === "time" && lens === "peak")) setLens("now");
+    if (c && (lens === "rush" || (c === "time" && lens === "peak"))) setLens("now");
     if (c === "time") setMinutes([MORNING, EVENING]);
     else setMinutes([before.current.minute, EVENING]);
     if (c) {
@@ -436,7 +472,8 @@ export function Home() {
       } else if (compare) {
         setCompare(null);
         setMinutes([before.current.minute, EVENING]);
-        setKind(before.current.kind);
+        showKind(before.current.kind);
+        setLens(before.current.lens);
       }
     };
     addEventListener("keydown", key);
@@ -491,7 +528,7 @@ export function Home() {
   ][stop];
 
   return (
-    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${inking ? "inking" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""}`} data-state={state}>
+    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${inking ? "inking" : ""} ${lens === "rush" ? "no-hours" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""}`} data-state={state}>
       <Heat />
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={t.map} />
       <div ref={layer} className="over">
@@ -542,7 +579,11 @@ export function Home() {
       <List
         t={t} lang={lang} lens={lens} minute={minute} order={playing ? playedFrom : minute} kind={kind} shown={panel === "with-list"}
         except={choosing ? picked : null} picking={choosing && picked !== null ? cameras[picked][lang] : null} open={searching || choosing}
-        onOpen={(on) => { setSearching(on); if (!on) setChoosing(false); }}
+        onOpen={(on) => {
+          if (!on && history.state?.sheet) history.back();
+          setSearching(on);
+          if (!on) setChoosing(false);
+        }}
         onPick={(i) => { setSearching(false); pick(i); }} onCell={(i, d, h) => { setSearching(false); visit(i, d, h); }}
         onPoint={point}
       >
@@ -585,14 +626,14 @@ export function Home() {
             }}><Icon name={copied ? "check" : "link"} /></button>
             <button className="round" onClick={() => save("bangkok-route.csv", table(route))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
           </header>
-          <Curve line={routeLine} top={Math.max(...routeLine)} now={minute} label={t.routeTitle(route.length)} />
+          <Curve line={routeLine} top={Math.max(1, ...routeLine.filter((v) => !Number.isNaN(v)))} now={minute} label={t.routeTitle(route.length)} />
           <HourAxis />
           <div className="block"><h3>{t.tabs.time}</h3><Windows t={t} indexes={route} ask={ask} onAsk={setAsk} /></div>
           <div className="block grow">
             <h3>{t.onRoute}</h3>
             <ul className="rows">
               {route.map((i) => (
-                <li key={i}><button onClick={() => pick(i)}><b>{cameras[i][lang]}</b><span className={busyAt(i, minute, kind) >= BUSY ? "hot" : ""}>{against(t, busyAt(i, minute, kind))}</span></button></li>
+                <li key={i}><button data-place={i} onClick={() => pick(i)}><b>{cameras[i][lang]}</b><span className={busyAt(i, minute, kind) >= BUSY ? "hot" : ""}>{against(t, busyAt(i, minute, kind))}</span></button></li>
               ))}
             </ul>
           </div>
@@ -612,6 +653,7 @@ export function Home() {
             <span>{stop! + 1}/{STOPS.length}</span>
             {stop! > 0 && <button onClick={() => go(stop! - 1)}>{t.back}</button>}
             <button className="main" onClick={() => go(stop! + 1 < STOPS.length ? stop! + 1 : null)}>{stop! + 1 < STOPS.length ? t.next : t.done}</button>
+            {stop! + 1 < STOPS.length && <button className="round" onClick={() => go(null)} aria-label={t.close} title={t.close}><Icon name="close" /></button>}
           </div>
         </section>
       )}
@@ -644,6 +686,7 @@ export function Home() {
           if (compare || stop !== null) {
             setMinutes([before.current.minute, EVENING]);
             showKind(before.current.kind);
+            setLens(before.current.lens);
           }
           setLine([]);
           setDrawn(false);

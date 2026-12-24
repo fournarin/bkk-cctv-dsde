@@ -54,7 +54,7 @@ canvas:focus-visible { outline-offset: -3px; }
 .list header { padding-bottom: 20px; }
 .list header p { font-size: 13px; color: var(--soft); text-wrap: pretty; }
 .list header .clock { font: 250 92px/1 var(--latin); letter-spacing: -0.062em; color: var(--ink); margin: 12px 0 10px -6px; font-variant-numeric: tabular-nums; }
-.list h1 { font-size: 21px; font-weight: 480; letter-spacing: -0.012em; line-height: 1.35; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+.list h1 { text-wrap: balance; font-size: 21px; font-weight: 480; letter-spacing: -0.012em; line-height: 1.35; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
 .search { display: flex; gap: 8px; }
 .search label { flex: 1; display: flex; align-items: center; gap: 10px; height: 44px; cursor: text; border-bottom: 1px solid var(--line); color: var(--soft); transition: border-color 0.2s; }
 .search label:focus-within { border-color: rgb(255 255 255 / 0.7); }
@@ -217,8 +217,8 @@ select option { color: #14171f; background: #fff; }
 .bubble .photo { opacity: 1; transform: none; pointer-events: auto; }
 .tag { position: absolute; left: 0; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: 260px; padding: 0 10px; color: #fff; font-size: 14px; font-weight: 480; line-height: 1.35; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.15s; text-shadow: 0 0 4px rgb(0 0 0 / 0.95), 0 0 12px rgb(0 0 0 / 0.9), 0 0 28px rgb(0 0 0 / 0.9); }
 .tag small { display: block; font-size: 12.5px; font-weight: 420; color: rgb(255 255 255 / 0.82); }
-.west .tag { left: -12px; transform: none; text-align: left; }
-.east .tag { left: auto; right: -12px; transform: none; text-align: right; }
+.west .tag { left: var(--shift); transform: none; text-align: left; }
+.east .tag { left: auto; right: var(--shift); transform: none; text-align: right; }
 .comparing .photo, .undated .photo { display: none; }
 .bubble .tag { bottom: 98px; }
 .comparing .bubble .tag, .undated .bubble .tag { bottom: 18px; }
@@ -312,12 +312,13 @@ select option { color: #14171f; background: #fff; }
 .touring:not(.with-camera) .tour { left: var(--edge); }
 .tour::before { content: ""; position: absolute; z-index: -1; inset: -90px -140px -70px; background: radial-gradient(closest-side, rgb(var(--night) / 0.86), rgb(var(--night) / 0.6) 55%, transparent); pointer-events: none; }
 .tour p { font-size: 28px; font-weight: 420; letter-spacing: -0.02em; line-height: 1.34; text-wrap: balance; text-shadow: 0 0 24px rgb(0 0 0 / 0.7); }
-.with-camera .tour::before { content: ""; position: absolute; z-index: -1; inset: -90px -140px -70px; background: radial-gradient(closest-side, rgb(var(--night) / 0.86), rgb(var(--night) / 0.6) 55%, transparent); pointer-events: none; }
-.tour p { font-size: 22px; }
+.with-camera .tour p { font-size: 22px; }
 .tour div { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
 .tour span { order: 3; margin-left: 10px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tour button { height: 40px; padding: 0 20px; border-radius: 20px; font-weight: 480; background: var(--lift); }
 .tour .main { background: var(--ink); color: #0c0f16; }
+.tour .round { order: 4; width: 40px; padding: 0; margin-left: 4px; background: none; }
+.tour .round:hover { background: var(--lift); }
 
 .side { position: absolute; z-index: 3; top: 24px; margin: 0 26px; pointer-events: none; white-space: nowrap; text-shadow: 0 0 20px rgb(0 0 0 / 0.65); }
 .side.left { text-align: right; }
@@ -341,6 +342,7 @@ select option { color: #14171f; background: #fff; }
   .home.with-list { --left: 320px; }
   .home.with-camera { --left: 452px; }
   .list .spark { display: none; }
+  .veil i:nth-child(2) { height: 430px; background: linear-gradient(0deg, rgb(var(--night) / 0.96) 35%, rgb(var(--night) / 0.84) 62%, transparent); }
   .list { width: 320px; }
   .camera { width: 452px; }
   .one { grid-template-columns: 190px 1fr; gap: 16px; }
@@ -356,25 +358,29 @@ select option { color: #14171f; background: #fff; }
   .veil i:nth-child(3) { height: 290px; background: linear-gradient(180deg, rgb(var(--night) / 0.94) 45%, rgb(var(--night) / 0.74) 70%, transparent); }
   .with-camera .veil i:nth-child(3) { height: 48px; }
   .cut { bottom: 296px; background: linear-gradient(rgb(255 255 255 / 0.9) 80%, transparent); }
-  .about { background: rgb(var(--night) / 0.97); }
+  .about { background: rgb(var(--night)); }
+  .no-hours .veil i:nth-child(2) { height: 230px; }
+  .no-hours .controls { bottom: 150px; }
+  .places + .block h3 span { display: none; }
+  .camera header p { white-space: normal; }
   .drawing .tour p { padding-right: 84px; }
-  .pair dt { white-space: normal; }
+  .reading dt { white-space: normal; }
   .list { width: auto; right: 0; bottom: auto; padding: 14px var(--edge) 0; }
   .list header .clock { font-size: 68px; margin: 4px 0 4px -4px; }
   .list header { padding-bottom: 6px; }
   .list h1 { font-size: 18px; margin: 0; }
   .list:not(.open) .tabs, .list:not(.open) .rows, .list:not(.open) .note { display: none; }
-  .list.open { bottom: 0; z-index: 8; background: rgb(var(--night) / 0.9); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+  .list.open { bottom: 0; z-index: 8; background: rgb(var(--night)); }
   .list.open .slot { display: none; }
   .list.open .search .shut { display: grid; }
   .search input { font-size: 16px; }
   .rows button { min-height: 48px; }
   .top { top: 8px; right: 8px; }
   .round { width: 44px; height: 44px; }
-  .list.open ~ .top, .with-camera .top, .with-camera .dock, .with-camera .controls { display: none; }
+  .list.open ~ .dock, .list.open ~ .controls, .list.open ~ .top, .with-camera .top, .with-camera .dock, .with-camera .controls { display: none; }
   .camera { width: auto; right: 0; top: auto; max-height: 68dvh; padding: 14px var(--edge) 22px; border-radius: 24px 24px 0 0; background: rgb(var(--night) / 0.86); -webkit-backdrop-filter: blur(34px) saturate(1.3); backdrop-filter: blur(34px) saturate(1.3); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12); }
   .camera header { margin-bottom: 10px; }
-  .camera h2 { font-size: 16.5px; text-wrap: balance; }
+  .camera h2 { font-size: 16.5px; text-wrap: pretty; }
   .desk { display: none; }
   .seen:not(.pair) .one { min-height: 0; }
   .about > div { padding: 18px var(--edge) 90px; }
@@ -403,8 +409,7 @@ select option { color: #14171f; background: #fff; }
   .controls button:nth-child(3), .controls button:nth-child(4) { display: none; }
   .hint { bottom: 296px; max-width: calc(100vw - 110px); font-size: 13px; }
   .tour { top: 18px; bottom: auto; width: auto; right: var(--edge); left: var(--edge); }
-  .tour p, .with-camera .tour::before { content: ""; position: absolute; z-index: -1; inset: -90px -140px -70px; background: radial-gradient(closest-side, rgb(var(--night) / 0.86), rgb(var(--night) / 0.6) 55%, transparent); pointer-events: none; }
-.tour p { font-size: 20px; }
+  .tour p, .with-camera .tour p { font-size: 20px; }
   .touring .top { display: none; }
   .side { margin: 0 14px; top: 58px; }
   .touring.comparing .side { top: 170px; }
@@ -418,7 +423,8 @@ select option { color: #14171f; background: #fff; }
   .camera header { margin-bottom: 9px; }
   .one { grid-template-columns: 152px 1fr; }
   .seen { margin-bottom: 6px; }
-  .seen:not(.pair) .one { min-height: 172px; }
+  .seen:not(.pair) .one { min-height: 156px; }
+  .seen:not(.pair) figcaption { white-space: nowrap; margin-top: 5px; }
   .camera .segment.small button { height: 28px; }
   .between { margin-bottom: 2px; }
   .places figure { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; }
@@ -427,8 +433,8 @@ select option { color: #14171f; background: #fff; }
   .places .when-was span { display: inline; margin-left: 6px; }
   .number { font-size: 44px; margin: 2px 0 4px -2px; }
   .reading dl div { padding: 1px 0; }
-  .week button { height: 15px; line-height: 15px; font-size: 10px; }
-  .week [role="rowheader"] { line-height: 15px; }
+  .week button { height: 14px; line-height: 14px; font-size: 10px; }
+  .week [role="rowheader"] { line-height: 14px; }
   .both .week button { height: 11px; line-height: 11px; font-size: 9px; }
   .both .week [role="rowheader"] { line-height: 11px; font-size: 10.5px; }
   .tabs { margin: 8px 0 2px; }

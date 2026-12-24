@@ -27,6 +27,7 @@ const Spark = memo(function Spark({ index, kind }: { index: number; kind: When }
 
 /** The figure at the end of a row. */
 function Figure({ t, lens, value }: { t: Copy; lens: Lens; value: number }) {
+  if (Number.isNaN(value)) return <span>{t.noData}</span>;
   const { text, colour } = figure(t, lens, value);
   return <span style={{ color: colour }}>{text}</span>;
 }
@@ -52,8 +53,8 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
   const word = plain(asked);
   const rows = useMemo(
     () => cameras.map((_, index) => ({ index, value: measure(lens, index, order, kind), rank: match(index, word) }))
-      .filter((r) => r.rank < Infinity && r.index !== except && !Number.isNaN(r.value))
-      .sort((a, b) => a.rank - b.rank || (sort === "quiet" ? a.value - b.value : b.value - a.value)),
+      .filter((r) => r.rank < Infinity && r.index !== except && (word || !Number.isNaN(r.value)))
+      .sort((a, b) => a.rank - b.rank || Number(Number.isNaN(a.value)) - Number(Number.isNaN(b.value)) || (sort === "quiet" ? a.value - b.value : b.value - a.value)),
     [except, lens, order, kind, sort, word],
   );
   const strange = odds.filter((o) => match(o.index, word) < Infinity);
@@ -82,7 +83,7 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
           <Icon name="search" />
           <input
             ref={box} type="search" enterKeyHint="search" autoComplete="off" spellCheck={false} placeholder={t.find} aria-label={t.find}
-            value={asked} onChange={(e) => setAsked(e.target.value)} onFocus={() => onOpen(true)}
+            value={asked} onChange={(e) => setAsked(e.target.value)} onFocus={() => onOpen(true)} onClick={() => onOpen(true)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter" && !none) {

@@ -19,7 +19,10 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
     const { line, picked, labels } = state();
     const near = view.now.far < BUBBLE;
     // On a phone the words at the top and the controls at the bottom cover the map; nothing should shine through them.
-    const [roof, floor] = width < 760 && !picked.length ? [city.cut === null ? 214 : 120, height - 268] : [city.cut === null ? -20 : 118, height + 60];
+    const phone = width < 760;
+    const hours = city.lens !== "rush";
+    const roof = city.cut !== null ? (phone ? 146 : 118) : phone && !picked.length ? 214 : -20;
+    const floor = phone && !picked.length ? height - (hours ? 268 : 140) : width >= 760 && width <= 1100 ? height - (hours ? 200 : 90) : height + 60;
     const taken: [number, number, number, number][] = [];
     const free = (x: number, y: number, w: number, h: number) => {
       if (taken.some(([a, b, c, d]) => Math.abs(a - x) < (c + w) / 2 && Math.abs(b - y) < (d + h) / 2)) return false;
@@ -38,8 +41,12 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
       const bubble = near && !chosen && at.x > view.clear.left + 76 && at.away < BUBBLE * 1.7 && free(at.x, at.y - 46, 96, 88);
       if (!bubble) taken.push([at.x, at.y, 16, 16]);
       dot.classList.toggle("bubble", bubble);
-      dot.classList.toggle("west", at.x < 150);
-      dot.classList.toggle("east", at.x > width - 150);
+      // A name near a side is written towards the middle, clear of the panel and of the buttons.
+      const [west, east] = [at.x < view.clear.left + 150, at.x > width - 210];
+      dot.classList.toggle("west", west);
+      dot.classList.toggle("east", east && !west);
+      if (west) dot.style.setProperty("--shift", `${Math.max(-12, view.clear.left + 40 - at.x)}px`);
+      else if (east) dot.style.setProperty("--shift", `${Math.max(-12, at.x - (width - 72))}px`);
       dot.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
       const size = Math.min(1.25, Math.max(0.82, 6500 / at.away));
       dot.style.visibility = "visible";
@@ -50,7 +57,7 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
       const at = view.now.far < label.far && view.now.far > label.close ? view.onScreen(label.x, label.z, label.up) : null;
       const el = names[i];
       const wide = el.textContent!.length * 7 + 26;
-      const show = !!at && at.x > view.clear.left + 110 && at.x < width - 64 - wide / 2 && at.y > Math.max(70, roof) && at.y < height - (width < 760 ? 325 : 235)
+      const show = !!at && at.x > view.clear.left + 110 && at.x < width - 64 - wide / 2 && at.y > Math.max(70, roof) && at.y < height - (phone ? (hours ? 325 : 200) : 235)
         && (city.cut === null || Math.abs(at.x - city.cut * width) > wide / 2 + 28) && at.away < view.now.far * 2.2 && free(at.x, at.y, wide, 24);
       if (show) el.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
       if (show) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
