@@ -15,6 +15,8 @@ export function hands(canvas: HTMLCanvasElement, city: City, hooks: Hooks) {
   const down = new Map<number, Point>();
   let travelled = 0;
   let turning = false;
+  /** Whether this press began as a line; what it is stays so until the finger lifts. */
+  let inking = false;
   const view = city.view;
   const here = (e: { clientX: number; clientY: number }): Point => {
     const box = canvas.getBoundingClientRect();
@@ -30,7 +32,8 @@ export function hands(canvas: HTMLCanvasElement, city: City, hooks: Hooks) {
     down.set(e.pointerId, here(e));
     travelled = 0;
     turning = e.button === 2 || e.shiftKey || e.ctrlKey;
-    if (hooks.drawing() && down.size === 1 && !turning) {
+    inking = hooks.drawing() && down.size === 1 && !turning;
+    if (inking) {
       const at = view.under(here(e).x, here(e).y);
       if (at) hooks.onLine(at, true);
     } else {
@@ -56,7 +59,7 @@ export function hands(canvas: HTMLCanvasElement, city: City, hooks: Hooks) {
       if (Math.abs(after.gap - before.gap) < 2 && Math.abs(turn) < 0.01) view.rotate(0, (after.y - before.y) * 1.6);
       else view.pan(after.x - before.x, 0);
     } else if (turning) view.rotate(dx, dy);
-    else if (hooks.drawing()) {
+    else if (inking) {
       const at = view.under(to.x, to.y);
       if (at) hooks.onLine(at, false);
     } else view.pan(dx, dy);
@@ -64,7 +67,7 @@ export function hands(canvas: HTMLCanvasElement, city: City, hooks: Hooks) {
   };
   const lift = (e: PointerEvent) => {
     if (!down.delete(e.pointerId)) return;
-    if (hooks.drawing() && !turning) hooks.onLineEnd();
+    if (inking) hooks.onLineEnd();
     else if (travelled < 6 && !turning && e.type === "pointerup") hooks.onTap();
   };
   const leave = () => {

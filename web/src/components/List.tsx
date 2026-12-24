@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Copy, Lang } from "@/lib/copy";
-import { BUSY, busyAt, cameras, clock, curveOf, hourSpan, peakHour, type When } from "@/lib/day";
-import { colourOfPeak, RUSH, type Lens } from "@/lib/lens";
+import { busyAt, cameras, curveOf, hourSpan, peakHour, type When } from "@/lib/day";
+import type { Lens } from "@/lib/lens";
 import { match, plain } from "@/lib/find";
+import { figure } from "@/lib/show";
 import { odds, ownOf } from "@/lib/week";
 import { roam } from "./Choice";
 import { Icon } from "./Icon";
@@ -24,16 +25,10 @@ const Spark = memo(function Spark({ index, kind }: { index: number; kind: When }
   return <svg className="spark" viewBox="0 0 60 20" aria-hidden="true"><path d={d} /></svg>;
 });
 
-/** The figure at the end of a row, in the words of the view it belongs to. */
+/** The figure at the end of a row. */
 function Figure({ t, lens, value }: { t: Copy; lens: Lens; value: number }) {
-  if (lens === "peak") return <span style={{ color: colourOfPeak(value) }}>{clock(value * 60)}</span>;
-  if (lens === "rush") {
-    const evening = value >= 1;
-    const more = Math.round(((evening ? value : 1 / value) - 1) * 100);
-    return <span style={{ color: RUSH[more < 10 ? "even" : evening ? "evening" : "morning"] }}>{evening ? t.pm : t.am} +{more}%</span>;
-  }
-  const p = Math.round((value - 1) * 100);
-  return <span className={value >= BUSY ? "hot" : ""}>{p > 0 ? `+${p}` : p < 0 ? `−${-p}` : 0}%</span>;
+  const { text, colour } = figure(t, lens, value);
+  return <span style={{ color: colour }}>{text}</span>;
 }
 
 /** All 99 places in words: search, sort by what the map shows, or go through the unusual hours. */
@@ -63,6 +58,10 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
   );
   const strange = odds.filter((o) => match(o.index, word) < Infinity);
   const none = sort === "odd" ? !strange.length : !rows.length;
+
+  useEffect(() => {
+    if (except !== null && matchMedia("(hover: hover)").matches) box.current?.focus();
+  }, [except]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -108,18 +107,18 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
         ))}
       </div>
       {sort === "odd" && <p className="note">{t.oddNote}</p>}
-      <ul key={`${lens}${sort}`} className="rows" onPointerLeave={() => onPoint(null)}>
+      <ul key={`${lens}${sort}`} className={`rows ${lens}`} onPointerLeave={() => onPoint(null)}>
         {sort === "odd" ? strange.map((o, n) => (
           <li key={`${o.index}-${o.day}-${o.hour}`} style={wait(n)} onPointerEnter={() => onPoint(o.index)}>
             <button onClick={() => onCell(o.index, o.day, o.hour)}>
               <b>{cameras[o.index][lang]}<small>{t.days[o.day]} {hourSpan(o.hour)}</small></b>
-              <span>{t.against(o.seen.toFixed(1), o.usual.toFixed(1))}</span>
+              <span className="two"><i>{o.seen.toFixed(1)}</i>{t.others} {o.usual.toFixed(1)}</span>
             </button>
           </li>
         )) : rows.map(({ index, rank }, n) => {
           return (
             <li key={index} style={wait(n)} onPointerEnter={() => onPoint(index)}>
-              <button onClick={() => onPick(index)}>
+              <button data-place={index} onClick={() => onPick(index)}>
                 <b>{cameras[index][lang]}{rank === 2 && <small>{ownOf(index).road?.[lang === "th" ? 0 : 1]}</small>}</b><Spark index={index} kind={kind} />
                 <Figure t={t} lens={lens} value={measure(lens, index, minute, kind)} />
               </button>

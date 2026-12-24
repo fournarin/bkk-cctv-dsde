@@ -52,7 +52,7 @@ function Reading({ t, cell, alone }: { t: Copy; cell: Cell; alone: boolean }) {
         {cell.day !== "work" && <div><dt>{kindOf(cell.day) === "free" ? t.workDays : t.otherDays}</dt><dd>{others?.toFixed(1) ?? "–"}{seen !== null && others !== null && <em>{signed(share(seen, others))}</em>}</dd></div>}
         <div><dt>{t.allDay}</dt><dd>{usual.toFixed(1)}{seen !== null && alone && <em>{signed(share(seen, usual))}</em>}</dd></div>
         {rain !== null && <div><dt>{t.rain}</dt><dd>{rain > 0 ? `${rain} ${t.mm}` : t.dry}</dd></div>}
-        {seen !== null && <div><dt>{t.modelError}</dt><dd>±{errorAt(seen)[1].toFixed(1)}</dd></div>}
+        {seen !== null && <div><dt>{t.modelError}</dt><dd>±{errorAt(seen)[1].toFixed(1)} {t.unit}</dd></div>}
       </dl>
       {odd && <p className="flag"><Icon name="alert" />{odd.seen > odd.usual ? t.oddHigh : t.oddLow}</p>}
     </div>
@@ -144,7 +144,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
                 {unusual.map((o) => (
                   <li key={`${o.day}-${o.hour}`}>
                     <button onClick={() => onCell(index, o.day, o.hour)}>
-                      <b>{t.days[o.day]} {hourSpan(o.hour)}</b><span>{t.against(o.seen.toFixed(1), o.usual.toFixed(1))}</span>
+                      <b>{t.days[o.day]} {hourSpan(o.hour)}</b><span className="two"><i>{o.seen.toFixed(1)}</i>{t.others} {o.usual.toFixed(1)}</span>
                     </button>
                   </li>
                 ))}
@@ -165,7 +165,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
                 <div><dt>{t.usable}</dt><dd>{state.used} / {state.sent}</dd></div>
                 <div><dt>{t.hoursSeen}</dt><dd>{state.hours} / {state.all}</dd></div>
                 <div><dt>{t.stuck}</dt><dd>{state.stuck}</dd></div>
-                <div><dt>{t.error}</dt><dd>±{errorAt(usual)[1].toFixed(1)}</dd></div>
+                <div><dt>{t.error}</dt><dd>±{errorAt(usual)[1].toFixed(1)} {t.unit}</dd></div>
                 <p className="soft">{t.missed(errorAt(usual)[2].toFixed(1))} {usual < 5 ? t.fewHere : usual < 10 ? t.someHere : t.manyHere}</p>
               </dl>
             )}

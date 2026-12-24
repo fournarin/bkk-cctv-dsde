@@ -1,5 +1,5 @@
 import raw from "@/data/week.json";
-import { cameras, clock, day, hourOf, type Kind, type When } from "./day";
+import { cameras, clock, day, FREE, hourOf, WORK, type Kind, type When } from "./day";
 
 type Own = {
   /** Vehicles in view on each of seven days, 06:00 to 20:00; null where fewer than three pictures were usable. */
@@ -21,9 +21,6 @@ const week = raw as unknown as { days: string[]; tested: number; unusual: [numbe
 
 export const DATES = week.days;
 export const TESTED = week.tested;
-/** Tuesday to Monday. Thursday has almost no morning pictures, so it is shown but kept out of the averages. */
-export const WORK = [0, 1, 3, 6];
-export const FREE = [4, 5];
 export const kindOf = (when: When): Kind => (typeof when === "string" ? when : FREE.includes(when) ? "free" : "work");
 /** The day whose picture stands for an average: the first with one at that hour. */
 export const dayOf = ({ index, day: d, hour }: Cell) =>
@@ -39,7 +36,7 @@ export const odds: Odd[] = week.unusual
   .sort((a, b) => Math.abs(b.seen - b.usual) - Math.abs(a.seen - a.usual));
 export const oddAt = (cell: Pick<Cell, "index" | "day" | "hour">) => odds.find((o) => o.index === cell.index && o.day === cell.day && o.hour === cell.hour);
 
-export { hourOf };
+export { FREE, hourOf, WORK };
 
 /** What the pictures of one hour showed, and what the other weekdays showed at that hour. */
 export function reading({ index, day: d, hour }: Cell) {

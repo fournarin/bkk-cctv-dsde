@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copy, LABELS } from "@/lib/copy";
-import { BUSY, busyAt, busyCount, cameras, clamp, clock, curve, FIRST, LAST, peakHour, seenCount, together, type Kind, type When } from "@/lib/day";
+import { BUSY, busyAt, busyCount, cameras, clamp, clock, curveOf, FIRST, LAST, peakHour, seenCount, together, type Kind, type When } from "@/lib/day";
 import { choose, useLang } from "@/lib/lang";
 import { colourOf, type Lens } from "@/lib/lens";
 import { City, spots } from "@/lib/live/city";
@@ -12,7 +12,7 @@ import { ground, type Named } from "@/lib/live/pack";
 import { HOME, type Pose } from "@/lib/live/view";
 import { type Ask, type Cell, DARK, hourOf, kindOf, save, table } from "@/lib/week";
 import { About } from "./About";
-import { against, picture } from "@/lib/show";
+import { against, figure, picture } from "@/lib/show";
 import { Camera } from "./Camera";
 import { Curve, Heat, HourAxis } from "./Curve";
 import { Dock, type Compare } from "./Dock";
@@ -26,11 +26,18 @@ const places = LABELS.map(([th, en, lon, lat]) => [th, en, ...ground(lon, lat)] 
 const indexOf = (id: number) => cameras.findIndex((c) => c.id === id);
 const RATCHAPHRUEK = indexOf(1076);
 const CHAROEN_NAKHON = indexOf(158);
-const lighter = cameras.filter((c) => {
-  const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
-  return mean(curve(c, "free")) <= 0.9;
+const lighter = cameras.filter((_, i) => {
+  const seen = curveOf(i, "free").filter((v) => !Number.isNaN(v));
+  return seen.reduce((a, b) => a + b, 0) / seen.length <= 0.9;
 }).length;
 const overview = (): Pose => (innerWidth < innerHeight ? { ...HOME, far: 14500, tilt: 48 } : HOME);
+
+/** A drawn line in a link: at most about 40 points, in tens of metres. */
+const routeLink = (line: Ground[]) => {
+  const every = Math.max(1, Math.ceil(line.length / 40));
+  return `route=${line.filter((_, i) => i % every === 0 || i === line.length - 1).map((p) => `${Math.round(p.x / 10)}.${Math.round(p.z / 10)}`).join("_")}`;
+};
+const nowrap = (text: string) => text.replace(/(\d) (จุด|จาก|เท่า)/g, "$1\u00a0$2").replace(/จาก (\d)/g, "จาก\u00a0$1");
 
 /** Keeps the divider where the headings on both sides still fit. */
 const within = (cut: number) => {
@@ -79,7 +86,7 @@ export function Home() {
   /** True until the opening flight ends or the visitor does something first. */
   const opening = useRef(true);
   /** Where the visitor was before a comparison or the tour. */
-  const before = useRef<{ minute: number; kind: When }>({ minute: EVENING, kind: "work" });
+  const before = useRef<{ minute: number; kind: When; lens: Lens }>({ minute: EVENING, kind: "work", lens: "now" });
 
   const minute = minutes[0];
   const route = useMemo(() => (drawn ? along(line) : []), [drawn, line]);
@@ -92,17 +99,20 @@ export function Home() {
     [names, rail],
   );
 
+  /** While a line is being asked for, a press on the map draws; once there is a route, it moves the map again. */
+  const inking = drawing && !route.length && picked === null;
+
   // What the map's own loop reads, always the newest.
   const live = useRef({ line, picked: [] as number[], labels: [] as { x: number; z: number; up: number; far: number; close: number }[], drawing });
   useEffect(() => {
     live.current = {
-      line, drawing,
+      line, drawing: inking,
       picked: [picked, versus, ...route].filter((i) => i !== null),
       labels: labels.map(({ p, far, close, up }) => ({ x: p[2], z: p[3], far, close, up })),
     };
     if (city.current && layer.current) city.current.onframe = over(layer.current, city.current, () => live.current);
     city.current?.touch();
-  }, [line, drawing, picked, versus, route, labels, lang]);
+  }, [line, inking, picked, versus, route, labels, lang]);
 
   const settle = useCallback(() => {
     if (!opening.current) return;
@@ -204,7 +214,7 @@ export function Home() {
     if (!map) return;
     const narrow = innerWidth < 760;
     const taken = panel === "with-camera" ? (narrow ? 0 : 480) : panel && innerWidth >= 1000 ? 340 : 0;
-    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * 0.62 : 130 };
+    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * 0.68 : 130 };
     map.focus = picked === null || versus !== null ? null : { x: spots[picked][0], z: spots[picked][1] };
     map.touch();
   }, [panel, picked, versus, state]);
@@ -226,7 +236,7 @@ export function Home() {
       setVersus(index);
       setChoosing(false);
       const [a, b] = [spots[picked], spots[index]];
-      fly({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, far: clamp(Math.hypot(a[0] - b[0], a[1] - b[1]) * 2.8, 1800, 16000), tilt: 55 });
+      fly({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, far: clamp(Math.hypot(a[0] - b[0], a[1] - b[1]) * (innerWidth < 760 ? 7 : 2.8), 1800, 30000), tilt: 55 });
       return;
     }
     setVersus(null);
@@ -262,6 +272,7 @@ export function Home() {
   useEffect(() => {
     if (state === "loading") return;
     const open = () => {
+      setChoosing(false);
       const asked = new URLSearchParams(location.hash.slice(1));
       const number = (name: string) => (asked.has(name) && Number.isFinite(Number(asked.get(name))) ? Number(asked.get(name)) : null);
       const points = (asked.get("route") ?? "").split("_").map((p) => p.split(".").map((v) => Number(v) * 10)).filter((p) => p.length === 2 && p.every(Number.isFinite));
@@ -279,7 +290,10 @@ export function Home() {
         // Back past the first camera, or a route on its own.
         setPicked(null);
         setVersus(null);
-        if (points.length > 1 && named) latest.current(null, on, then);
+        if (points.length < 2) {
+          setDrawing(false);
+          setLine([]);
+        } else if (named) latest.current(null, on, then);
         return;
       }
       latest.current(index, on, then);
@@ -294,18 +308,21 @@ export function Home() {
   // The address follows the camera on the screen, so a reload or a bookmark comes back to it, and Back leaves it.
   const wrote = useRef<string | null>(null);
   useEffect(() => {
-    if (state === "loading" || playing) return;
-    const now = picked === null ? "" : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}`;
+    if (state === "loading") return;
+    const now = picked === null ? (drawing && route.length ? `#${routeLink(line)}&day=${kind}&hour=${hourOf(minute)}` : "") : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}`;
     const first = wrote.current === null;
-    const opened = !wrote.current && now;
+    const what = (hash: string | null) => /^#(camera|route)/.exec(hash ?? "")?.[1];
+    const opened = now && what(now) !== what(wrote.current);
+    // While the day plays only what is open matters, not every hour that goes by.
+    if (playing && what(now) === what(wrote.current)) return;
     wrote.current = now;
-    if (first || location.hash === now || (!now && !location.hash.startsWith("#camera"))) return;
+    if (first || location.hash === now || (!now && !what(location.hash))) return;
     try {
       history[opened ? "pushState" : "replaceState"](null, "", now || location.pathname + location.search);
     } catch {
       // Some embedded pages may not change their address; nothing else depends on it.
     }
-  }, [state, playing, picked, versus, kind, minute]);
+  }, [state, playing, picked, versus, kind, minute, drawing, route, line]);
 
   const point = useCallback((index: number | null) => {
     const map = city.current;
@@ -319,7 +336,12 @@ export function Home() {
     setPicked(null);
     setVersus(null);
     setChoosing(false);
-    if (document.activeElement?.closest(".panel")) canvas.current?.focus({ preventScroll: true });
+    // Back to the row it was opened from, or to the map.
+    const from = live.current.picked[0];
+    if (document.activeElement?.closest(".panel")) requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`.list[data-shown="true"] [data-place="${from}"]`);
+      (row ?? canvas.current)?.focus({ preventScroll: !row });
+    });
   }, []);
 
   const go = useCallback((n: number | null) => {
@@ -333,6 +355,7 @@ export function Home() {
       setCompare(null);
       setMinutes([before.current.minute, EVENING]);
       setKind(before.current.kind);
+      setLens(before.current.lens);
       return fly(overview());
     }
     const s = STOPS[n];
@@ -353,9 +376,8 @@ export function Home() {
     setStop(null);
     setCompare(c);
     setCut(0.5);
-    if (!compare) before.current = { minute: opening.current ? EVENING : minute, kind };
-    if (c === "days") showKind(kindOf(kind));
-    else if (!c) showKind(before.current.kind);
+    if (!compare && stop === null) before.current = { minute: opening.current ? EVENING : minute, kind, lens };
+    showKind(c === "days" ? kindOf(before.current.kind) : before.current.kind);
     if (lens === "rush" || (c === "time" && lens === "peak")) setLens("now");
     if (c === "time") setMinutes([MORNING, EVENING]);
     else setMinutes([before.current.minute, EVENING]);
@@ -376,6 +398,7 @@ export function Home() {
     if (compare && l === "rush") {
       setCompare(null);
       setMinutes([before.current.minute, EVENING]);
+      showKind(before.current.kind);
     } else if (compare === "time" && l === "peak") comparing("days");
   };
 
@@ -441,11 +464,18 @@ export function Home() {
     const name = compare === "time" ? clock(m) : t.kinds[kindOf(k)];
     const n = busyCount(m, k);
     const day_ = compare === "time" ? `${typeof k === "number" ? t.fullDays[k] : t.kinds[k]} · ` : "";
-    return { name, busy: lens === "now" ? day_ + t.busy(n) + (side ? ` · ${t.more(n - busyCount(minute, leftKind))}` : "") : null };
+    return { name, busy: lens === "now" ? day_ + t.busy(n) : null, more: side && lens === "now" ? t.more(n - busyCount(minute, leftKind)) : null };
   };
   const none = lens === "now" && seenCount(minute, kind) === 0;
   const title = none ? t.noHour : lens === "now" ? t.now(busyCount(minute, kind), seenCount(minute, kind)) : lens === "rush" ? t.rush : t.peak(peaks.filter((h) => h < 12).length, peaks.filter((h) => h >= 15).length);
   const under = lens === "now" ? (minute >= 1120 ? t.dark : t.nowSub(kind)) : lens === "rush" ? t.rushSub : kind === 2 ? `${t.peakSub(kind)} ${t.gapDay}` : t.peakSub(kind);
+
+  /** What a dot says when it is pointed at: the same as its row in the list. */
+  const says = (i: number, m: number, k: When) => {
+    if (lens === "now") return against(t, busyAt(i, m, k));
+    const hour = peakHour(i, k);
+    return lens === "rush" ? figure(t, lens, cameras[i].ratio).text : Number.isNaN(hour) ? t.noData : t.peaksAt(clock(hour * 60));
+  };
 
   const routeLine = route.length ? together(route, kind) : null;
   const hour = hourOf(minute);
@@ -461,7 +491,7 @@ export function Home() {
   ][stop];
 
   return (
-    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""}`} data-state={state}>
+    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${inking ? "inking" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""}`} data-state={state}>
       <Heat />
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={t.map} />
       <div ref={layer} className="over">
@@ -480,7 +510,7 @@ export function Home() {
             >
               <i />
               <span className="photo" style={state === "ready" && dated ? picture(i, minute) : undefined} />
-              <span className="tag">{c[lang]}<small className="here">{against(t, busyAt(i, minute, leftKind))}</small><small className="there">{against(t, busyAt(i, right, rightKind))}</small></span>
+              <span className="tag">{c[lang]}<small className="here">{says(i, minute, leftKind)}</small><small className="there">{says(i, right, rightKind)}</small></span>
             </button>
           );
         })}
@@ -492,7 +522,7 @@ export function Home() {
         <>
           <h1 className="sr">{t.name}</h1>
           <div className={`side left`} style={{ right: `${(1 - cut) * 100}%` }}><b>{count(0).name}</b><span>{count(0).busy}</span></div>
-          <div className={`side right`} style={{ left: `${cut * 100}%` }}><b>{count(1).name}</b><span>{count(1).busy}</span></div>
+          <div className={`side right`} style={{ left: `${cut * 100}%` }}><b>{count(1).name}</b><span>{count(1).busy}</span>{count(1).more && <span>{count(1).more}</span>}</div>
           <div className="cut" style={{ left: `${cut * 100}%` }}>
             <button
               role="slider" aria-label={t.cut} aria-valuenow={Math.round(cut * 100)} aria-valuemin={10} aria-valuemax={90}
@@ -551,9 +581,7 @@ export function Home() {
               <p>{clock(minute)} {against(t, routeLine[hour - 6])}</p>
             </div>
             <button className="round" aria-label={t.copyLink} title={t.copyLink} onClick={() => {
-              const every = Math.max(1, Math.ceil(line.length / 40));
-              const points = line.filter((_, i) => i % every === 0 || i === line.length - 1);
-              navigator.clipboard?.writeText(address(`route=${points.map((p) => `${Math.round(p.x / 10)}.${Math.round(p.z / 10)}`).join("_")}&day=${kind}&hour=${hour}`)).then(() => setCopied(true), () => {});
+              navigator.clipboard?.writeText(address(`${routeLink(line)}&day=${kind}&hour=${hour}`)).then(() => setCopied(true), () => {});
             }}><Icon name={copied ? "check" : "link"} /></button>
             <button className="round" onClick={() => save("bangkok-route.csv", table(route))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
           </header>
@@ -579,7 +607,7 @@ export function Home() {
 
       {tourText && (
         <section className="tour" aria-live="polite">
-          <p>{tourText}</p>
+          <p>{nowrap(tourText)}</p>
           <div>
             <span>{stop! + 1}/{STOPS.length}</span>
             {stop! > 0 && <button onClick={() => go(stop! - 1)}>{t.back}</button>}
@@ -613,7 +641,10 @@ export function Home() {
           settle();
           setStop(null);
           setPlaying(false);
-          if (compare) setMinutes([before.current.minute, EVENING]);
+          if (compare || stop !== null) {
+            setMinutes([before.current.minute, EVENING]);
+            showKind(before.current.kind);
+          }
           setLine([]);
           setDrawn(false);
           setDrawing(!drawing);
@@ -622,7 +653,7 @@ export function Home() {
           if (!drawing) fly({ tilt: 62, far: Math.min(9000, Math.max(5000, city.current?.view.now.far ?? 9000)) }, 1.4);
         }}
         onTour={() => {
-          if (stop === null && !compare) before.current = { minute: opening.current ? EVENING : minute, kind };
+          if (stop === null && !compare) before.current = { minute: opening.current ? EVENING : minute, kind, lens };
           go(0);
         }}
       />

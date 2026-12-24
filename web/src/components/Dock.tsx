@@ -82,10 +82,12 @@ export function Dock(p: Props) {
           <Choice small label={t.compare} options={[["time", t.compareTime], ["days", t.compareDays]] as const} value={compare} onChange={p.onCompare} />
         ) : (
           <Choice small label={t.day} options={(["work", "free"] as Kind[]).map((k) => [k, t.kinds[k]] as const)} value={typeof kind === "string" ? kind : null} onChange={p.onKind}>
-            <select className={typeof kind === "number" ? "on" : ""} aria-label={t.oneDay} value={typeof kind === "number" ? kind : ""} onChange={(e) => p.onKind(Number(e.target.value))}>
-              <option value="" disabled hidden>{t.oneDay}</option>
-              {DATES.map((date, d) => <option key={date} value={d}>{t.days[d]} {Number(date.slice(-2))} {t.month}</option>)}
-            </select>
+            <span className={typeof kind === "number" ? "pick on" : "pick"}>
+              <select aria-label={t.oneDay} value={typeof kind === "number" ? kind : ""} onChange={(e) => p.onKind(Number(e.target.value))}>
+                <option value="" disabled hidden>{t.oneDay}</option>
+                {DATES.map((date, d) => <option key={date} value={d}>{t.days[d]} {Number(date.slice(-2))} {t.month}</option>)}
+              </select>
+            </span>
           </Choice>
         )}
       </div>}

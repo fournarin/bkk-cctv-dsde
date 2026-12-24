@@ -35,7 +35,8 @@ export const day = raw as unknown as {
 export const cameras = day.cameras;
 export const FIRST = day.steps[0];
 export const LAST = day.steps[day.steps.length - 1];
-export const BUSY = 1.1;
+/** Busy is 10% over the usual, as the figure is written: 9.5% is read as 10%. */
+export const BUSY = 1.095;
 
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -43,15 +44,20 @@ const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.lengt
 /** A camera's own average on a working day: the "usual" that every figure on the page is compared with. */
 const usual = new Map(cameras.map((c) => [c, average(c.hours)]));
 
-/** Hour by hour, how many times its own usual a camera shows. */
-export function curve(camera: Camera, kind: Kind): number[] {
-  const list = kind === "work" ? camera.hours : camera.weekend;
-  return list.map((v, i) => (v ?? ((list[i - 1] ?? list[i + 1])! + (list[i + 1] ?? list[i - 1])!) / 2) / usual.get(camera)!);
-}
+/** Tuesday to Monday. Thursday has almost no morning pictures, so it is shown but kept out of the averages. */
+export const WORK = [0, 1, 3, 6];
+export const FREE = [4, 5];
 const weeks = week.cameras as unknown as Record<string, { week: (number | null)[][] }>;
+/** Hour by hour, how many times its own usual a camera shows on these days, from the hours that have pictures. */
+function mean(camera: Camera, days: number[]) {
+  return day.hours.map((_, h) => {
+    const seen = days.map((d) => weeks[camera.id].week[d][h]).filter((v) => v !== null);
+    return seen.length ? average(seen) / usual.get(camera)! : NaN;
+  });
+}
 /** Every kind of day and every single day. An hour without usable pictures is NaN. */
 const curves: Record<When, number[][]> = {
-  work: cameras.map((c) => curve(c, "work")), free: cameras.map((c) => curve(c, "free")),
+  work: cameras.map((c) => mean(c, WORK)), free: cameras.map((c) => mean(c, FREE)),
   ...Object.fromEntries(week.days.map((_, d) => [d, cameras.map((c) => weeks[c.id].week[d].map((v) => (v === null ? NaN : v / usual.get(c)!)))])),
 };
 export const curveOf = (index: number, when: When) => curves[when][index];

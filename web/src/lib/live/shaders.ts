@@ -157,7 +157,7 @@ ${AIR}
 ${TONE}
 void main() {
   float grain = noise(vAt.xz / 9.0) * 0.6 + noise(vAt.xz / 2.6) * 0.4;
-  vec3 c = tone(vTall.y, vTall.x * 2.0) * mix(0.42, 0.72, grain);
+  vec3 c = tone(vTall.y, vTall.x * 2.0) * mix(0.42, 0.72, grain) * mix(1.0, 0.8, smoothstep(0.35, 0.75, uSun.y)) * mix(0.9, 1.1, fract(vTall.y * 0.443));
   c *= uSunColour * max(uSun.y, 0.0) * lit(vAt + vec3(0.0, 1.5, 0.0), 1.0 - uSun.y) + uAmbient * 1.08;
   c += (c + 0.02) * touch(vAt, 260.0) * 0.55;
   pc_colour = finish(haze(focus(c, vAt), vAt));
@@ -244,7 +244,7 @@ void main() {
   ${glow ? `
   float soft = pow(1.0 - abs(side), 2.2);
   vec3 c = mix(vec3(1.0, 0.55, 0.22) * 0.10, vTint.rgb * 0.62, vTint.a) * soft * mix(vTint.a * 0.62, 1.0, evening) * mix(0.12, 1.0, smoothstep(700.0, 3200.0, vRoad.w));
-  c *= exp(-pow(vRoad.w * uHaze, 2.6));
+  c *= exp(-pow(vRoad.w * uHaze, 2.6)) * mix(1.0, 1.5, smoothstep(0.35, 0.75, uSun.y));
   pc_colour = vec4(pow(c, vec3(1.0 / 2.2)) * 0.8, 1.0);` : `
   vec3 light = uSunColour * max(uSun.y, 0.0) * lit(vAt, 1.0 - uSun.y) + uAmbient;
   vec3 c = mix(vec3(0.17, 0.175, 0.185) * light, vec3(1.0, 0.56, 0.24) * 0.17, evening);
