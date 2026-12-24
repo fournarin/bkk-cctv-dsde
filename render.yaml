@@ -16,7 +16,10 @@ services:
       - path: /_next/static/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
-      - path: /city/*
+      - path: /live/*
+        name: Cache-Control
+        value: public, max-age=86400
+      - path: /week/*
         name: Cache-Control
         value: public, max-age=86400
       - path: /day/*
