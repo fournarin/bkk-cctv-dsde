@@ -96,6 +96,9 @@ export class City {
   private raf = 0;
   private last = 0;
   private pace: number[] = [];
+  /** Fast stretches in a row, and how many it takes to ask for more again. */
+  private calm = 0;
+  private patience = 6;
   private stirring = false;
   private rise = { from: 0, start: 0, long: 1 };
   private stale = true;
@@ -277,7 +280,16 @@ export class City {
     if (this.pace.length < 20) return;
     const mean = this.pace.reduce((a, b) => a + b, 0) / this.pace.length;
     this.pace = [];
-    if (mean < 18.5) return;
+    if (mean < 18.5) {
+      // Fast again, as when another program has stopped: give back in turn what was taken, more carefully each time.
+      if (++this.calm < this.patience || (this.detail === 1 && this.quick >= Math.min(this.sharp, 1.4))) return;
+      this.calm = 0;
+      if (this.detail < 1) this.detail = Math.min(1, this.detail / 0.85);
+      else this.quick = Math.min(this.sharp, 1.4, this.quick * 1.1);
+      return;
+    }
+    if (this.calm < 6) this.patience = Math.min(48, this.patience + 3);
+    this.calm = 0;
     if (this.quick > this.sharp * 0.6) this.quick = Math.max(this.sharp * 0.6, this.quick * (mean > 26 ? 0.82 : 0.91));
     else this.detail = Math.max(0.35, this.detail * 0.85);
   }

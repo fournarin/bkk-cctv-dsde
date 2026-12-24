@@ -84,7 +84,7 @@ export function Home() {
   const [about, setAbout] = useState(false);
   const [stop, setStop] = useState<number | null>(null);
   const [tip, setTip] = useState(true);
-  /** The panel on the left put away, for a clear view of the city. */
+  /** The panel on the left put away for a clear view of the city; any change of what the page shows brings it back. */
   const [folded, setFolded] = useState(false);
   /** True until the opening flight ends or the visitor does something first. */
   const opening = useRef(true);
@@ -406,6 +406,7 @@ export function Home() {
 
   const close = useCallback(() => {
     setPicked(null);
+    setFolded(false);
     setVersus(null);
     setChoosing(false);
     // Back to the row it was opened from, or to the map.
@@ -450,6 +451,7 @@ export function Home() {
 
   const comparing = (c: Compare) => {
     settle();
+    setFolded(false);
     setPlaying(false);
     setStop(null);
     setCompare(c);
@@ -470,6 +472,7 @@ export function Home() {
 
   const look = (l: Lens) => {
     settle();
+    setFolded(false);
     setStop(null);
     setLens(l);
     if (l !== "now") setPlaying(false);
@@ -704,7 +707,7 @@ export function Home() {
 
       <Dock
         t={t} lens={lens} kind={kind} minutes={minutes} compare={compare} playing={playing} drawing={drawing}
-        onLens={look} onKind={(k) => { settle(); setStop(null); showKind(k); }} onCompare={comparing}
+        onLens={look} onKind={(k) => { settle(); setStop(null); setFolded(false); showKind(k); }} onCompare={comparing}
         onMinute={(side, m) => {
           settle();
           setPlaying(false);
