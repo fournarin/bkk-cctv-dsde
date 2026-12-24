@@ -64,10 +64,13 @@ export function at(line: number[], minute: number) {
   // Beside a gap there is nothing to draw a line to.
   return Number.isNaN(v) ? line[Math.round(x)] : v;
 }
-export const busyAt = (index: number, minute: number, kind: When) => at(curves[kind][index], minute);
-export const busyCount = (minute: number, kind: When) => curves[kind].filter((line) => at(line, minute) >= BUSY).length;
+/** The flowing value between two hours, for colours in motion. Every figure on the page uses the hour itself. */
+export const flowAt = (index: number, minute: number, kind: When) => at(curves[kind][index], minute);
+export const hourOf = (minute: number) => clamp(Math.floor(minute / 60), day.hours[0], day.hours[day.hours.length - 1]);
+export const busyAt = (index: number, minute: number, kind: When) => curves[kind][index][hourOf(minute) - day.hours[0]];
+export const busyCount = (minute: number, kind: When) => curves[kind].filter((_, i) => busyAt(i, minute, kind) >= BUSY).length;
 /** Places with something to show at a minute. */
-export const seenCount = (minute: number, kind: When) => curves[kind].filter((line) => !Number.isNaN(at(line, minute))).length;
+export const seenCount = (minute: number, kind: When) => curves[kind].filter((_, i) => !Number.isNaN(busyAt(i, minute, kind))).length;
 export const cityCurve = (kind: When) => together(cameras.map((_, i) => i), kind);
 
 /** Several cameras as one, each with equal weight. */
@@ -75,10 +78,11 @@ export function together(indexes: number[], kind: When) {
   return day.hours.map((_, h) => average(indexes.map((i) => curves[kind][i][h]).filter((v) => !Number.isNaN(v))));
 }
 
-/** The busiest hour of a place, of those with pictures. */
+/** The busiest hour of a place, of those with pictures; NaN when it has none that day. */
 export function peakHour(index: number, kind: When) {
   const line = curves[kind][index].map((v) => (Number.isNaN(v) ? -1 : v));
-  return day.hours[line.indexOf(Math.max(...line))];
+  const most = Math.max(...line);
+  return most < 0 ? NaN : day.hours[line.indexOf(most)];
 }
 
 export const clock = (t: number) =>

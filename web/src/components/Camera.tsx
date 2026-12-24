@@ -14,19 +14,23 @@ export const evidence = (cell: Cell) => ({
   backgroundPosition: `${((cell.hour - day.hours[0]) / (day.hours.length - 1)) * 100}% ${(dayOf(cell) / 6) * 100}%`,
 });
 
-function Shot({ t, cell, area }: { t: Copy; cell: Cell; area: boolean }) {
+function Shot({ t, cell, area, onArea }: { t: Copy; cell: Cell; area: boolean; onArea: () => void }) {
   const outline = ownOf(cell.index).area;
   const seen = reading(cell).seen !== null;
   return (
-    <div className="shot" role="img" aria-label={seen ? t.pictureOf(t.fullDays[dayOf(cell)], hourSpan(cell.hour)) : t.noPictures} style={seen ? evidence(cell) : undefined}>
-      {!seen && <p>{t.noPictures}</p>}
-      {area && seen && outline.length > 2 && (
-        <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-          <path className="outside" fillRule="evenodd" d={`M0 0H1V1H0Z M${outline.map((p) => p.join(" ")).join("L")}Z`} />
-          <path className="edge" d={`M${outline.map((p) => p.join(" ")).join("L")}Z`} />
-        </svg>
-      )}
-    </div>
+    <figure>
+      <div className="shot" style={seen ? evidence(cell) : undefined}>
+        {seen ? <span className="sr">{t.pictureOf(t.fullDays[dayOf(cell)], hourSpan(cell.hour))}</span> : <p>{t.noPictures}</p>}
+        {area && seen && outline.length > 2 && (
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+            <path className="outside" fillRule="evenodd" d={`M0 0H1V1H0Z M${outline.map((p) => p.join(" ")).join("L")}Z`} />
+            <path className="edge" d={`M${outline.map((p) => p.join(" ")).join("L")}Z`} />
+          </svg>
+        )}
+      </div>
+      {seen && <button className="round" aria-pressed={area} onClick={onArea} aria-label={t.area} title={t.area}><Icon name="area" /></button>}
+      <figcaption>{seen && (typeof cell.day === "number" ? t.evidenceHour : t.evidence(`${t.days[dayOf(cell)]} ${25 + dayOf(cell)}`))}</figcaption>
+    </figure>
   );
 }
 
@@ -71,6 +75,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
   const [area, setArea] = useState(false);
   const [span, setSpan] = useState<Span | null>(null);
   const [copied, setCopied] = useState(false);
+  const [peek, setPeek] = useState<{ index: number; day: number; hour: number } | null>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), [index]);
   useEffect(() => {
     if (!copied) return;
@@ -81,6 +86,8 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
   const camera = cameras[index];
   const own = ownOf(index);
   const pair = cells.length > 1;
+  // Moving over the week turns its pages: picture and figures follow the pointer until it leaves.
+  const shown = !pair && peek?.index === index ? [peek] : cells;
   const unusual = odds.filter((o) => o.index === index).sort((a, b) => a.day - b.day || a.hour - b.hour);
   const state = trust(index);
   const usual = reading(cells[0]).usual;
@@ -92,36 +99,32 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
   };
 
   return (
-    <section ref={box} tabIndex={-1} className="panel camera glass" aria-label={camera[lang]}>
+    <section ref={box} tabIndex={-1} className={versus === null ? "panel camera" : "panel camera both"} aria-label={camera[lang]}>
       <header>
         <button className="round" onClick={onClose} aria-label={t.backToList} title={t.backToList}><Icon name="back" /></button>
         <div>
           <h2>{versus !== null ? t.twoPlaces : camera[lang]}</h2>
-          <p>{versus !== null ? `${camera[lang]} · ${cameras[versus][lang]}` : [own.road?.[lang === "th" ? 0 : 1], own.road?.[2] && t.lanes(own.road[2]), t.cameraNo(camera.id)].filter(Boolean).join(" · ")}</p>
+          <p>{versus !== null ? t.dates : [own.road?.[lang === "th" ? 0 : 1], own.road?.[2] && t.lanes(own.road[2]), t.cameraNo(camera.id)].filter(Boolean).join(" · ")}</p>
         </div>
         <button className="round" onClick={() => navigator.clipboard?.writeText(link()).then(() => setCopied(true), () => {})} aria-label={t.copyLink} title={t.copyLink}><Icon name={copied ? "check" : "link"} /></button>
-        <button className="round" onClick={() => print()} aria-label={t.print} title={t.print}><Icon name="print" /></button>
+        <button className="round desk" onClick={() => print()} aria-label={t.print} title={t.print}><Icon name="print" /></button>
         <button className="round" onClick={() => save(`bangkok-camera-${camera.id}.csv`, table(versus === null ? [index] : [index, versus]))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
       </header>
 
-      <div className={pair ? "seen pair" : "seen"}>
-        {cells.map((cell, n) => (
+      <div className={`seen ${pair ? "pair" : ""} ${versus === null ? "" : "places"}`}>
+        {shown.map((cell, n) => (
           <div key={n} className="one">
             {versus !== null && <h3>{cameras[cell.index][lang]}</h3>}
-            <Shot t={t} cell={cell} area={area} />
+            <Shot t={t} cell={cell} area={area} onArea={() => setArea(!area)} />
             <Reading t={t} cell={cell} alone={versus === null} />
           </div>
         ))}
       </div>
-      <p className="under">
-        {t.evidence(cells.map((c) => `${t.days[dayOf(c)]} ${25 + dayOf(c)}`).filter((d, i, all) => all.indexOf(d) === i).join(", "))}
-        <button aria-pressed={area} onClick={() => setArea(!area)}><Icon name="area" />{t.area}</button>
-      </p>
 
       {[index, versus].filter((i) => i !== null).map((i) => (
         <div key={i} className="block">
-          <h3>{versus !== null ? cameras[i][lang] : t.week}<span>{t.weekKey}</span></h3>
-          <Week t={t} lang={lang} index={i} chosen={cells} span={marked} spanDays={ask.kind === "work" ? WORK : FREE} onPick={(d, h) => onCell(i, d, h)} />
+          <h3>{versus !== null ? cameras[i][lang] : t.week}{i === index && <span><i className="mouse">{t.weekKey}</i><i className="finger">{t.weekKeyTouch}</i></span>}</h3>
+          <Week t={t} lang={lang} index={i} chosen={cells} span={marked} spanDays={ask.kind === "work" ? WORK : FREE} onPick={(d, h) => { setPeek(null); onCell(i, d, h); }} onPeek={pair ? undefined : (at) => setPeek((old) => (at ? (old?.index === i && old.day === at.day && old.hour === at.hour ? old : { index: i, ...at }) : null))} />
         </div>
       ))}
 

@@ -18,6 +18,8 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
     const { width, height } = view.size;
     const { line, picked, labels } = state();
     const near = view.now.far < BUBBLE;
+    // On a phone the words at the top and the controls at the bottom cover the map; nothing should shine through them.
+    const [roof, floor] = width < 760 && !picked.length ? [city.cut === null ? 214 : 120, height - 268] : [-20, height + 60];
     const taken: [number, number, number, number][] = [];
     const free = (x: number, y: number, w: number, h: number) => {
       if (taken.some(([a, b, c, d]) => Math.abs(a - x) < (c + w) / 2 && Math.abs(b - y) < (d + h) / 2)) return false;
@@ -28,7 +30,7 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
     for (const i of order) {
       const dot = dots[i];
       const at = view.onScreen(spots[i][0], spots[i][1]);
-      if (!at || at.away > view.now.far * 9 || at.x < -60 || at.x > width + 60 || at.y < -20 || at.y > height + 60) {
+      if (!at || at.away > view.now.far * 9 || at.x < -60 || at.x > width + 60 || at.y < roof || at.y > floor) {
         dot.style.visibility = "hidden";
         continue;
       }
@@ -36,6 +38,8 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
       const bubble = near && !chosen && at.away < BUBBLE * 1.7 && free(at.x, at.y - 46, 96, 88);
       if (!bubble) taken.push([at.x, at.y, 16, 16]);
       dot.classList.toggle("bubble", bubble);
+      dot.classList.toggle("west", at.x < 150);
+      dot.classList.toggle("east", at.x > width - 150);
       dot.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
       const size = Math.min(1.25, Math.max(0.82, 6500 / at.away));
       dot.style.visibility = "visible";
@@ -45,7 +49,9 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
     labels.forEach((label, i) => {
       const at = view.now.far < label.far && view.now.far > label.close ? view.onScreen(label.x, label.z, label.up) : null;
       const el = names[i];
-      const show = !!at && at.x > 60 && at.x < width - 60 && at.y > 60 && at.y < height - 150 && at.away < view.now.far * 2.2 && free(at.x, at.y, el.textContent!.length * 7 + 26, 24);
+      const wide = el.textContent!.length * 7 + 26;
+      const show = !!at && at.x > view.clear.left + 110 && at.x < width - 64 - wide / 2 && at.y > Math.max(70, roof) && at.y < height - (width < 760 ? 280 : 200)
+        && (city.cut === null || Math.abs(at.x - city.cut * width) > wide / 2 + 28) && at.away < view.now.far * 2.2 && free(at.x, at.y, wide, 24);
       if (show) el.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
       if (show) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
       if (show !== seen[i]) el.classList.toggle("on", (seen[i] = show));

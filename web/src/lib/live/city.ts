@@ -33,7 +33,7 @@ class Side {
     this.moon.copy(moonAt(minute));
     this.air = airAt(this.sun);
     cameras.forEach((_, i) => {
-      const { colour, weight } = colourOf(lens, i, minute, kind);
+      const { colour, weight } = colourOf(lens, i, minute, kind, true);
       const c = new THREE.Color(colour);
       this.place[i].set(c.r, c.g, c.b, weight);
     });

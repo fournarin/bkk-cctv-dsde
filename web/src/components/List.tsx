@@ -1,39 +1,67 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Copy, Lang } from "@/lib/copy";
-import { BUSY, busyAt, cameras, curveOf, hourSpan, type When } from "@/lib/day";
-import { odds } from "@/lib/week";
+import { BUSY, busyAt, cameras, clock, curveOf, hourSpan, peakHour, type When } from "@/lib/day";
+import { colourOfPeak, RUSH, type Lens } from "@/lib/lens";
+import { match, plain } from "@/lib/find";
+import { odds, ownOf } from "@/lib/week";
 import { roam } from "./Choice";
 import { Icon } from "./Icon";
 
-/** Ignores what people leave out or spell in two ways: spaces, "road", and the "ที่" of the Rama roads. */
-const plain = (s: string) => s.toLowerCase().replace(/\b(road|rd)\b/g, "").replace(/[\s.\-ฯ]/g, "").replace(/ถนน/g, "").replace(/พระรามที่/g, "พระราม");
-const names = cameras.map((c) => plain(`${c.th} ${c.en} ${c.id}`));
 type Sort = "busy" | "quiet" | "odd";
+
+/** What the rows are sorted by: the same thing the colours on the map are about. */
+const measure = (lens: Lens, index: number, minute: number, kind: When) => (lens === "rush" ? cameras[index].ratio : lens === "peak" ? peakHour(index, kind) : busyAt(index, minute, kind));
+
+/** Rows come in one after the other; those below the fold do not wait. */
+const wait = (n: number) => ({ "--n": Math.min(n, 18) }) as CSSProperties;
 
 /** A day as one small line, on the same scale at every place. */
 const Spark = memo(function Spark({ index, kind }: { index: number; kind: When }) {
   const line = curveOf(index, kind);
   const d = line.map((v, i) => (Number.isNaN(v) ? "" : `${i && !Number.isNaN(line[i - 1]) ? "L" : "M"}${(i / 14) * 60} ${(20 - Math.min(2, v) * 9).toFixed(1)}`)).join("");
-  return <svg className="spark" viewBox="0 0 60 20" aria-hidden="true"><path className="base" d="M0 11H60" /><path d={d} /></svg>;
+  return <svg className="spark" viewBox="0 0 60 20" aria-hidden="true"><path d={d} /></svg>;
 });
 
-/** All 99 places in words: search, sort by what is happening now, or go through the unusual hours. */
-export function List({ t, lang, minute, order, kind, shown, picking, open, onOpen, onPick, onCell, children }: {
-  t: Copy; lang: Lang; minute: number; /** The time the rows are sorted by: it stands still while the day plays. */ order: number; kind: When;
-  shown: boolean; /** The name of the place another one is being chosen for. */ picking: string | null; open: boolean; onOpen: (on: boolean) => void;
+/** The figure at the end of a row, in the words of the view it belongs to. */
+function Figure({ t, lens, value }: { t: Copy; lens: Lens; value: number }) {
+  if (lens === "peak") return <span style={{ color: colourOfPeak(value) }}>{clock(value * 60)}</span>;
+  if (lens === "rush") {
+    const evening = value >= 1;
+    const more = Math.round(((evening ? value : 1 / value) - 1) * 100);
+    return <span style={{ color: RUSH[more < 10 ? "even" : evening ? "evening" : "morning"] }}>{evening ? t.pm : t.am} +{more}%</span>;
+  }
+  const p = Math.round((value - 1) * 100);
+  return <span className={value >= BUSY ? "hot" : ""}>{p > 0 ? `+${p}` : p < 0 ? `−${-p}` : 0}%</span>;
+}
+
+/** All 99 places in words: search, sort by what the map shows, or go through the unusual hours. */
+export function List({ t, lang, lens, minute, order, kind, shown, picking, except, open, onOpen, onPick, onCell, onPoint, children }: {
+  t: Copy; lang: Lang; lens: Lens; minute: number; /** The time the rows are sorted by: it stands still while the day plays. */ order: number; kind: When;
+  shown: boolean; /** The name of the place another one is being chosen for. */ picking: string | null; except: number | null; open: boolean; onOpen: (on: boolean) => void;
+  /** The place under the pointer, so the map can show where it is. */ onPoint: (index: number | null) => void;
   children?: ReactNode; onPick: (index: number) => void; onCell: (index: number, d: number, hour: number) => void;
 }) {
   const box = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState("");
-  const [sort, setSort] = useState<Sort>("busy");
+  const [sorted, setSort] = useState<Sort>("busy");
+  // Choosing a second place starts from a clean list of the other 98.
+  const [chosenFor, setChosenFor] = useState(except);
+  if (chosenFor !== except) {
+    setChosenFor(except);
+    setAsked("");
+  }
+  const sorts: Sort[] = except === null ? ["busy", "quiet", "odd"] : ["busy", "quiet"];
+  const sort = sorts.includes(sorted) ? sorted : "busy";
   const word = plain(asked);
   const rows = useMemo(
-    () => cameras.map((_, index) => ({ index, value: busyAt(index, order, kind) })).filter((r) => names[r.index].includes(word) && !Number.isNaN(r.value)).sort((a, b) => (sort === "quiet" ? a.value - b.value : b.value - a.value)),
-    [order, kind, sort, word],
+    () => cameras.map((_, index) => ({ index, value: measure(lens, index, order, kind), rank: match(index, word) }))
+      .filter((r) => r.rank < Infinity && r.index !== except && !Number.isNaN(r.value))
+      .sort((a, b) => a.rank - b.rank || (sort === "quiet" ? a.value - b.value : b.value - a.value)),
+    [except, lens, order, kind, sort, word],
   );
-  const strange = odds.filter((o) => names[o.index].includes(word));
+  const strange = odds.filter((o) => match(o.index, word) < Infinity);
   const none = sort === "odd" ? !strange.length : !rows.length;
 
   useEffect(() => {
@@ -47,7 +75,7 @@ export function List({ t, lang, minute, order, kind, shown, picking, open, onOpe
   }, []);
 
   return (
-    <section className={open ? "panel list glass open" : "panel list glass"} aria-label={t.name} inert={!shown} data-shown={shown}>
+    <section className={open ? "panel list open" : "panel list"} aria-label={t.name} inert={!shown} data-shown={shown}>
       <div className="slot">{children}</div>
       {picking && <p className="picking">{t.versusHint}<b>{picking}</b></p>}
       <div className="search">
@@ -72,36 +100,34 @@ export function List({ t, lang, minute, order, kind, shown, picking, open, onOpe
           />
           <kbd>/</kbd>
         </label>
-        <button className="round shut" onClick={() => onOpen(false)} aria-label={t.close}><Icon name="close" /></button>
+        <button className="round shut" onClick={() => onOpen(false)} aria-label={t.close} title={t.close}><Icon name="close" /></button>
       </div>
       <div className="tabs" role="tablist" aria-label={t.sort} onKeyDown={roam}>
-        {(["busy", "quiet", "odd"] as const).map((s) => (
-          <button key={s} role="tab" aria-selected={s === sort} tabIndex={s === sort ? 0 : -1} onClick={() => setSort(s)}>{t.sorts[s]}{s === "odd" && <i>{odds.length}</i>}</button>
+        {sorts.map((s) => (
+          <button key={s} role="tab" aria-selected={s === sort} tabIndex={s === sort ? 0 : -1} onClick={() => setSort(s)}>{t.sorts[lens][s]}{s === "odd" && <i>{odds.length}</i>}</button>
         ))}
       </div>
-      <ul className="rows">
-        {sort === "odd" ? strange.map((o) => (
-          <li key={`${o.index}-${o.day}-${o.hour}`}>
+      {sort === "odd" && <p className="note">{t.oddNote}</p>}
+      <ul key={`${lens}${sort}`} className="rows" onPointerLeave={() => onPoint(null)}>
+        {sort === "odd" ? strange.map((o, n) => (
+          <li key={`${o.index}-${o.day}-${o.hour}`} style={wait(n)} onPointerEnter={() => onPoint(o.index)}>
             <button onClick={() => onCell(o.index, o.day, o.hour)}>
               <b>{cameras[o.index][lang]}<small>{t.days[o.day]} {hourSpan(o.hour)}</small></b>
               <span>{t.against(o.seen.toFixed(1), o.usual.toFixed(1))}</span>
             </button>
           </li>
-        )) : rows.map(({ index }) => {
-          const value = busyAt(index, minute, kind);
-          const p = Math.round((value - 1) * 100);
+        )) : rows.map(({ index, rank }, n) => {
           return (
-            <li key={index}>
+            <li key={index} style={wait(n)} onPointerEnter={() => onPoint(index)}>
               <button onClick={() => onPick(index)}>
-                <b>{cameras[index][lang]}</b><Spark index={index} kind={kind} />
-                <span className={value >= BUSY ? "hot" : ""}>{p > 0 ? `+${p}` : p < 0 ? `−${-p}` : 0}%</span>
+                <b>{cameras[index][lang]}{rank === 2 && <small>{ownOf(index).road?.[lang === "th" ? 0 : 1]}</small>}</b><Spark index={index} kind={kind} />
+                <Figure t={t} lens={lens} value={measure(lens, index, minute, kind)} />
               </button>
             </li>
           );
         })}
-        {none && <li className="none">{t.none}</li>}
+        {none && <li className="none">{word ? t.none : t.noPictures}</li>}
       </ul>
-      <p className="foot">{sort === "odd" ? t.oddNote : t.listNote}</p>
     </section>
   );
 }

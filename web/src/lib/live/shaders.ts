@@ -16,7 +16,7 @@ vec3 sky(vec3 way) {
 vec3 haze(vec3 c, vec3 at) {
   vec3 way = at - uEye;
   float far = length(way);
-  float amount = 1.0 - exp(-pow(far * uHaze, 2.6));
+  float amount = 0.94 * (1.0 - exp(-pow(far * uHaze * 0.86, 2.8)));
   vec3 flatWay = normalize(vec3(way.x, max(way.y, 0.0) + 0.02 * far, way.z));
   return mix(c, sky(flatWay), clamp(amount, 0.0, 1.0));
 }
@@ -24,10 +24,14 @@ float lit(vec3 at, float slope) {
   if (uShade < 0.01) return 1.0;
   vec3 p = (uShadowMatrix * vec4(at, 1.0)).xyz * 0.5 + 0.5;
   if (p.x < 0.002 || p.x > 0.998 || p.y < 0.002 || p.y > 0.998) return 1.0;
-  float texel = 1.0 / float(textureSize(uShadowMap, 0).x);
+  float size = float(textureSize(uShadowMap, 0).x);
+  // Sixteen neighbours, the outer ones weighed by how far the point has moved into its square: a soft edge without steps.
+  vec2 spot = p.xy * size - 0.5, part = fract(spot);
   float open = 0.0;
-  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
-    open += step(p.z - 0.0005 - slope * 0.0012, texture(uShadowMap, p.xy + vec2(i, j) * texel).r);
+  for (int i = -1; i <= 2; i++) for (int j = -1; j <= 2; j++) {
+    vec2 w = vec2(i == -1 ? 1.0 - part.x : i == 2 ? part.x : 1.0, j == -1 ? 1.0 - part.y : j == 2 ? part.y : 1.0);
+    open += w.x * w.y * step(p.z - 0.0005 - slope * 0.0014, texture(uShadowMap, (floor(spot) + vec2(i, j) + 0.5) / size).r);
+  }
   float edge = smoothstep(0.5, 0.42, max(abs(p.x - 0.5), abs(p.y - 0.5)));
   return mix(1.0, open / 9.0, uShade * edge);
 }
@@ -96,8 +100,9 @@ export const shadowFragment = `${out_}void main() { pc_colour = vec4(1.0); }`;
 const TONE = /* glsl */ `
 vec3 tone(float seed, float height) {
   float s = seed / 255.0;
-  vec3 c = mix(vec3(0.74, 0.74, 0.74), vec3(0.90, 0.87, 0.83), s);
-  c = mix(c, vec3(0.70, 0.77, 0.84), smoothstep(90.0, 260.0, height) * 0.75 * step(0.35, s));
+  // Stone and concrete, from slate to sand, with a few dark towers.
+  vec3 c = mix(vec3(0.27, 0.28, 0.30), vec3(0.47, 0.44, 0.39), s * s);
+  c = mix(c, vec3(0.13, 0.17, 0.21), smoothstep(90.0, 240.0, height) * step(0.45, fract(seed * 0.173)));
   return c;
 }`;
 
@@ -112,25 +117,34 @@ vec3 rooms(vec2 cell, float seed, float share) {
   return lamp * step(home, share) * (0.5 + fract(home * 91.0));
 }
 void main() {
-  vec3 c = tone(vTall.y, vTall.x);
+  vec3 c = tone(vTall.y, vTall.x) * mix(vec3(0.86, 0.90, 0.96), vec3(1.08, 1.02, 0.94), fract(vTall.y * 0.617));
   float face = max(dot(vNormal, uSun), 0.0);
   float shadow = face > 0.0 ? lit(vAt + vNormal * 2.0, 1.0 - face) : 0.0;
   float foot = mix(0.42, 1.0, smoothstep(0.0, 46.0, vAt.y)); // light has trouble reaching the street
   vec3 light = uSunColour * face * shadow + uAmbient * foot * (0.82 + 0.18 * vNormal.x);
   // Floors and windows, melting into their average where they get too small to draw.
-  vec2 cell = vec2(vWall.x / 6.5, vWall.y / 6.4);
+  float kind = fract(vTall.y * 0.311);
+  vec2 cell = vec2(vWall.x / (kind < 0.34 ? 9.0 : 3.4), vWall.y / 5.2);
   float fine = 1.0 - smoothstep(0.25, 0.7, max(fwidth(cell.x), fwidth(cell.y)));
   vec2 room = fract(cell);
-  float pane = smoothstep(0.14, 0.2, room.x) * smoothstep(0.86, 0.8, room.x) * smoothstep(0.22, 0.28, room.y) * smoothstep(0.84, 0.78, room.y);
-  float glass = mix(0.36, pane, fine);
-  vec3 mirror = sky(normalize(vec3(vNormal.x, 0.35, vNormal.z)));
+  // Three kinds of front: long bands of glass, single windows, and upright fins.
+  float side = kind < 0.34 ? 0.03 : kind < 0.72 ? 0.2 : 0.14;
+  float foot_ = kind < 0.72 ? 0.3 : 0.08;
+  float pane = smoothstep(side, side + 0.05, room.x) * smoothstep(1.0 - side, 0.95 - side, room.x) * smoothstep(foot_, foot_ + 0.06, room.y) * smoothstep(0.92, 0.86, room.y);
+  // Up close the windows stay a texture of the wall, not a drawing on it.
+  float glass = mix(0.45, mix(0.45, pane, 0.55), fine);
+  vec3 way = normalize(vAt - uEye);
+  vec3 back = reflect(way, vNormal);
+  back.y = abs(back.y) + 0.08;
+  float shine = 0.10 + 0.75 * pow(1.0 - max(dot(-way, vNormal), 0.0), 3.0);
   c = c * light;
-  c = mix(c, c * 0.55 + mirror * 0.22, glass * 0.55);
+  c = mix(c, c * 0.35 + sky(normalize(back)) * shine * foot, glass * 0.8);
+  c *= 0.9 + 0.1 * smoothstep(0.0, 6.0, vTall.x - vAt.y) + 0.35 * smoothstep(2.4, 0.6, vTall.x - vAt.y) * fine; // a lit parapet
   // Lit rooms. From far away one spot stands for several rooms, so the city keeps sparkling instead of turning grey.
   float level = max(0.0, log2(max(max(fwidth(cell.x), fwidth(cell.y)) * 1.7, 1.0)));
-  float share = 0.30 * uNight * (0.35 + 1.3 * fract(vTall.y * 0.37)) * mix(1.0, 0.32, clamp(level * 0.4, 0.0, 1.0));
+  float share = 0.21 * uNight * (0.35 + 1.3 * fract(vTall.y * 0.37)) * mix(1.0, 0.32, clamp(level * 0.4, 0.0, 1.0));
   vec3 lamps = mix(rooms(cell / exp2(floor(level)), vTall.y, share), rooms(cell / exp2(floor(level) + 1.0), vTall.y, share), fract(level));
-  c += lamps * mix(1.0, pane, fine) * 1.5;
+  c += lamps * mix(0.72, pane, fine) * 1.35;
   c += vec3(1.0, 0.62, 0.30) * uNight * 0.16 * exp(-vAt.y / 14.0); // street light on the lowest floors
   c += (c + 0.02) * touch(vAt, 260.0) * 0.55;
   pc_colour = finish(haze(focus(c, vAt), vAt));
@@ -142,7 +156,8 @@ in vec3 vAt; flat in vec2 vTall;
 ${AIR}
 ${TONE}
 void main() {
-  vec3 c = tone(vTall.y, vTall.x * 2.0) * 1.04;
+  float grain = noise(vAt.xz / 9.0) * 0.6 + noise(vAt.xz / 2.6) * 0.4;
+  vec3 c = tone(vTall.y, vTall.x * 2.0) * mix(0.42, 0.72, grain);
   c *= uSunColour * max(uSun.y, 0.0) * lit(vAt + vec3(0.0, 1.5, 0.0), 1.0 - uSun.y) + uAmbient * 1.08;
   c += (c + 0.02) * touch(vAt, 260.0) * 0.55;
   pc_colour = finish(haze(focus(c, vAt), vAt));
@@ -160,7 +175,7 @@ ${out_}
 in vec3 vAt;
 ${AIR}
 void main() {
-  vec3 c = ${green ? "mix(vec3(0.24, 0.45, 0.20), vec3(0.34, 0.55, 0.27), noise(vAt.xz / 40.0))" : "uLand"};
+  vec3 c = ${green ? "mix(vec3(0.045, 0.085, 0.045), vec3(0.10, 0.155, 0.075), noise(vAt.xz / 34.0) * 0.6 + noise(vAt.xz / 9.0) * 0.4)" : "uLand * (0.82 + 0.3 * noise(vAt.xz / 22.0))"};
   c *= uSunColour * max(uSun.y, 0.0) * lit(vAt, 1.0 - uSun.y) + uAmbient;
   c += vec3(1.0, 0.62, 0.32) * uNight * ${green ? "0.004" : "0.018"};
   c += (c + 0.02) * touch(vAt, 420.0) * 0.5;
@@ -183,7 +198,7 @@ void main() {
   vec3 back = reflect(way, normal);
   back.y = abs(back.y);
   float edge = 0.04 + 0.96 * pow(1.0 - max(dot(-way, normal), 0.0), 4.0);
-  vec3 deep = mix(vec3(0.16, 0.34, 0.46), vec3(0.012, 0.022, 0.045), uNight) * (uAmbient + uSunColour * 0.35 * max(uSun.y, 0.0));
+  vec3 deep = mix(vec3(0.035, 0.085, 0.10), vec3(0.010, 0.018, 0.034), uNight) * (uAmbient + uSunColour * 0.35 * max(uSun.y, 0.0));
   vec3 c = mix(deep, sky(back), clamp(edge * 0.85 + 0.1, 0.0, 1.0));
   c += uSunColour * pow(max(dot(back, uSun), 0.0), 220.0) * 2.4 * smoothstep(24000.0, 5000.0, far);
   c *= mix(0.72, 1.0, lit(vAt, 0.0));
@@ -228,14 +243,16 @@ void main() {
   float evening = max(uNight, 0.0);
   ${glow ? `
   float soft = pow(1.0 - abs(side), 2.2);
-  vec3 c = mix(vec3(1.0, 0.55, 0.22) * 0.10, vTint.rgb * 0.62, vTint.a) * soft * mix(vTint.a * 0.30, 1.0, evening);
+  vec3 c = mix(vec3(1.0, 0.55, 0.22) * 0.10, vTint.rgb * 0.62, vTint.a) * soft * mix(vTint.a * 0.62, 1.0, evening) * mix(0.12, 1.0, smoothstep(700.0, 3200.0, vRoad.w));
   c *= exp(-pow(vRoad.w * uHaze, 2.6));
   pc_colour = vec4(pow(c, vec3(1.0 / 2.2)) * 0.8, 1.0);` : `
   vec3 light = uSunColour * max(uSun.y, 0.0) * lit(vAt, 1.0 - uSun.y) + uAmbient;
-  vec3 c = mix(vec3(0.93, 0.93, 0.92) * light, vec3(1.0, 0.56, 0.24) * 0.20, evening);
-  c = mix(c, vTint.rgb * mix(0.95, 0.62, evening), vTint.a * 0.94);
+  vec3 c = mix(vec3(0.17, 0.175, 0.185) * light, vec3(1.0, 0.56, 0.24) * 0.17, evening);
+  // From above a road is a line of colour; from close by it is asphalt that the colour lies on.
+  float close_ = 1.0 - smoothstep(900.0, 4200.0, vRoad.w);
+  c = mix(c, vTint.rgb * mix(0.95, 0.62, evening) * mix(1.0, 0.5, close_), vTint.a * mix(0.94, 0.7, close_));
   vec3 lamp = mix(mix(vec3(1.0, 0.13, 0.06), vec3(1.0, 0.93, 0.8), step(0.0, side)), vTint.rgb * 1.5 + 0.35, vTint.a);
-  c = mix(c, lamp * mix(1.1, 1.9, evening), dots * lane * mix(vTint.a * 0.8, 1.0, evening));
+  c = mix(c, lamp * mix(1.1, 1.9, evening), dots * lane * mix(0.16 + vTint.a * 0.7, 1.0, evening));
   pc_colour = finish(haze(focus(c, vAt), vAt));`}
 }`;
 
@@ -245,7 +262,7 @@ uniform vec3 uEye; uniform float uPixel;
 out vec3 vAt; out vec3 vColour;
 void main() {
   float far = distance(uEye, vec3(spot.x, 0.0, spot.y));
-  vec2 at = spot.xy + turn * spot.z * max(5.0, far * uPixel * 0.9);
+  vec2 at = spot.xy + turn * spot.z * max(5.0, far * uPixel * 0.7);
   vAt = vec3(at.x, 26.0, at.y); vColour = colour;
   gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
 }`;
@@ -253,7 +270,7 @@ export const railFragment = /* glsl */ `
 ${out_}
 in vec3 vAt; in vec3 vColour;
 ${AIR}
-void main() { pc_colour = finish(haze(focus(vColour * mix(1.0, 0.75, uNight), vAt), vAt)); }`;
+void main() { pc_colour = finish(haze(focus(mix(vec3(dot(vColour, vec3(0.3, 0.6, 0.1))), vColour, 0.6) * mix(0.34, 0.36, uNight), vAt), vAt)); }`;
 
 export const skyVertex = /* glsl */ `
 out vec3 vWay; uniform mat4 uUnproject; uniform vec3 uEye;

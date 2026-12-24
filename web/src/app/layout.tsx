@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     "A live 3D map of Bangkok that shows when each road is busy, from 99 traffic cameras.",
 };
-export const viewport: Viewport = { themeColor: "#dcebf7" };
+export const viewport: Viewport = { themeColor: "#0a0d14", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

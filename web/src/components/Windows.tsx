@@ -9,7 +9,7 @@ export const until = (s: { start: number; end: number }) => `${clock(s.start * 6
 export function Windows({ t, indexes, ask, onAsk, shown, onShow }: {
   t: Copy; indexes: number[]; ask: Ask; onAsk: (a: Ask) => void; shown?: Span | null; onShow?: (s: Span) => void;
 }) {
-  const { best, worst } = windows(indexes, ask);
+  const { best, worst, least } = windows(indexes, ask);
   const gap = (s: Span) => {
     const p = Math.round((s.level - 1) * 100);
     return p < 0 ? t.lessBy(-p) : t.moreBy(p);
@@ -37,8 +37,10 @@ export function Windows({ t, indexes, ask, onAsk, shown, onShow }: {
           <b>{until(s)}</b><span>{gap(s)}</span><small className={s.clear ? "sure" : ""}>{s.clear ? t.clear : t.slight} · {t.held(s.held, s.days)}</small>
         </button>
       ))}
-      {!best.length && <p className="soft">{t.noWindow}</p>}
+      {!best.length && <p className="soft">{ask.from > day.hours[0] || ask.to < DARK ? t.noWindow : t.noneClear(ask.hours)}</p>}
+      {least && <p className="span"><b>{until(least)}</b><span>{gap(least)}</span><small>{t.least}</small></p>}
       {worst && <p className="span worst"><b>{until(worst)}</b><span>{gap(worst)}</span><small>{t.avoid}</small></p>}
+      <p className="on-paper">{t.asked(ask.hours, t.kinds[ask.kind], clock(ask.from * 60), clock(ask.to * 60))}</p>
       <p className="soft fine">{t.windowNote[ask.kind]}</p>
     </div>
   );

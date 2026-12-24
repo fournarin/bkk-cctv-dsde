@@ -1,5 +1,5 @@
 import raw from "@/data/week.json";
-import { cameras, clock, day, type Kind, type When } from "./day";
+import { cameras, clock, day, hourOf, type Kind, type When } from "./day";
 
 type Own = {
   /** Vehicles in view on each of seven days, 06:00 to 20:00; null where fewer than three pictures were usable. */
@@ -39,7 +39,7 @@ export const odds: Odd[] = week.unusual
   .sort((a, b) => Math.abs(b.seen - b.usual) - Math.abs(a.seen - a.usual));
 export const oddAt = (cell: Pick<Cell, "index" | "day" | "hour">) => odds.find((o) => o.index === cell.index && o.day === cell.day && o.hour === cell.hour);
 
-export const hourOf = (minute: number) => Math.min(day.hours[day.hours.length - 1], Math.max(day.hours[0], Math.floor(minute / 60)));
+export { hourOf };
 
 /** What the pictures of one hour showed, and what the other weekdays showed at that hour. */
 export function reading({ index, day: d, hour }: Cell) {
@@ -93,7 +93,9 @@ export function windows(indexes: number[], { hours: length, kind, from, to }: As
   const best: Span[] = [];
   const open = spans.filter((s) => s.start >= from && s.end <= to && s.level < 0.97 && s.held > s.days / 2 && (!worst || apart(s, worst)));
   for (const s of open.sort((a, b) => a.level - b.level)) if (best.length < 3 && best.every((b) => apart(s, b))) best.push(s);
-  return { best, worst };
+  // With nothing clearly quiet, the least busy one is still an answer, as long as it is called what it is.
+  const least = best.length ? null : spans.filter((s) => s.start >= from && s.end <= to && (!worst || s.start !== worst.start)).sort((a, b) => a.level - b.level)[0] ?? null;
+  return { best, worst, least };
 }
 
 /** The nearest other cameras, in metres. */

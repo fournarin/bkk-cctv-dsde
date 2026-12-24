@@ -1,7 +1,7 @@
-import { BUSY, cameras, cityCurve, clock, day, FIRST, LAST, peakHour, type Kind, type When } from "@/lib/day";
+import { cameras, cityCurve, clock, day, FIRST, LAST, peakHour, type Kind, type When } from "@/lib/day";
 import type { Copy } from "@/lib/copy";
 import { colourOfPeak, LENSES, NOW, PEAK, RUSH, type Lens } from "@/lib/lens";
-import { HourAxis } from "./Bars";
+import { across, Curve, HourAxis } from "./Curve";
 import { Choice } from "./Choice";
 import { Icon } from "./Icon";
 import { DATES } from "@/lib/week";
@@ -15,7 +15,6 @@ type Props = {
 
 const OPEN = 360;
 const SHUT = 1260;
-const LOW = 0.45;
 
 function Legend({ t, lens }: { t: Copy; lens: Lens }) {
   if (lens === "rush")
@@ -42,15 +41,14 @@ export function Dock(p: Props) {
   const line = cityCurve(compare === "days" ? "work" : kind);
   const other = compare === "days" ? cityCurve("free") : null;
   const top = Math.max(...cityCurve("work"));
-  const height = (v: number) => `${((v - LOW) / (top - LOW)) * 100}%`;
   const thumbs = compare === "time" ? ([0, 1] as const) : ([0] as const);
   // The peak-hour view has no time of its own: its bars count the places that peak in each hour.
   const peaks = lens === "peak" ? day.hours.map((h) => cameras.filter((_, i) => peakHour(i, kind) === h).length) : null;
   return (
-    <div className="dock glass">
+    <div className="dock">
       <div className="row">
         <Choice label={t.colours} options={LENSES.map((l) => [l, t.lenses[l]] as const)} value={lens} onChange={p.onLens} />
-        {other ? <p className="legend"><span><i className="bar" />{t.kinds.work}</span><span><i className="bar inner" />{t.kinds.free}</span></p> : <Legend t={t} lens={lens} />}
+        {other ? <p className="legend"><span><i className="stroke" />{t.kinds.work}</span><span><i className="stroke other" />{t.kinds.free}</span></p> : <Legend t={t} lens={lens} />}
         <div className="tools">
           <button aria-pressed={compare !== null} onClick={() => p.onCompare(compare ? null : lens === "peak" ? "days" : "time")}><Icon name="compare" />{t.compare}</button>
           <button aria-pressed={p.drawing} onClick={p.onDraw}><Icon name="route" />{t.route}</button>
@@ -61,19 +59,14 @@ export function Dock(p: Props) {
         {!peaks && compare !== "time" && <button className="round play" onClick={p.onPlay} aria-label={p.playing ? t.pause : t.play}><Icon name={p.playing ? "pause" : "play"} /></button>}
         <div className="day">
           {peaks && <p className="counting">{t.peaks}</p>}
-          <div className="hours" role={peaks ? "img" : undefined} aria-label={peaks ? `${t.peaks}: ${peaks.map((n, i) => `${day.hours[i]}:00 ${n}`).join(", ")}` : undefined} aria-hidden={!peaks}>
-            {peaks ? peaks.map((n, i) => (
-              <span key={i}><i style={{ height: `${(n / Math.max(...peaks)) * 100}%`, background: colourOfPeak(day.hours[i]) }}>{n > 0 && <em>{n}</em>}</i></span>
-            )) : line.map((v, i) => (
-              <span key={i}>
-                <i className={v >= BUSY ? "hot" : undefined} style={{ height: height(v) }} />
-                {other && <b style={{ height: height(other[i]) }} />}
-              </span>
-            ))}
-          </div>
+          {peaks ? (
+            <div className="hours" role="img" aria-label={`${t.peaks}: ${peaks.map((n, i) => `${day.hours[i]}:00 ${n}`).join(", ")}`}>
+              {peaks.map((n, i) => <span key={i}><i style={{ height: `${(n / Math.max(...peaks)) * 100}%`, background: colourOfPeak(day.hours[i]) }}>{n > 0 && <em>{n}</em>}</i></span>)}
+            </div>
+          ) : <Curve sky line={line} other={other} top={top} now={compare ? undefined : minutes[0]} label={t.cityLine} />}
           <HourAxis />
           {!peaks && thumbs.map((side) => (
-            <div key={side} className={`thumb side-${side}`} style={{ left: `${((minutes[side] - OPEN) / (SHUT - OPEN)) * 100}%` }}>
+            <div key={side} className={`thumb side-${side}`} style={{ left: `${across(minutes[side])}%` }}>
               <span>{clock(minutes[side])}</span>
             </div>
           ))}
