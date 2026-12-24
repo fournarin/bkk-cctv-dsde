@@ -57,7 +57,7 @@ Trace a line on the map. It finds the cameras along it, and the daytime hours wi
 
 ## What the week showed
 
-| | |
+| Finding | What the pictures say |
 |:--|:--|
 | **The evening rush reaches more places** | 67 are busy at 17:40, against 51 at 07:40. By place, 41 are heavier in the evening, 37 in the morning and 21 about even, where heavier means a gap of 10% or more. |
 | **Most places keep their habit** | 55 of 99 were heavier in the same rush, by any margin, on all four weekdays checked. Chance alone would give about 12. |
@@ -115,7 +115,7 @@ The data is in the repo, so the map works right away at `localhost:3000`. `npm r
 
 The map is Narinthon Yangngam's own version. It stands on a course project by group e3bandonkhumueangv2 for Data Science and Data Engineering at Chulalongkorn University. The original lives at [E3-Embed/bkk-cctv-dsde](https://github.com/E3-Embed/bkk-cctv-dsde).
 
-| | |
+| Team | Part in the course project |
 |:--|:--|
 | **Narinthon Yangngam** | Project lead, web scraping of five external sources, integration |
 | **Rachatat Bunpat** | Data cleaning |
