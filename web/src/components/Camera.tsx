@@ -123,7 +123,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
 
       {[index, versus].filter((i) => i !== null).map((i) => (
         <div key={i} className="block">
-          <h3>{versus !== null ? cameras[i][lang] : t.week}{i === index && <span><i className="mouse">{t.weekKey}</i><i className="finger">{t.weekKeyTouch}</i></span>}</h3>
+          <h3>{versus !== null ? cameras[i][lang] : t.week}{i === index && <span>{versus !== null ? t.weekKeyBoth : pair ? t.weekKeyDot : <><i className="mouse">{t.weekKey}</i><i className="finger">{t.weekKeyTouch}</i></>}</span>}</h3>
           <Week t={t} lang={lang} index={i} chosen={cells} span={marked} spanDays={ask.kind === "work" ? WORK : FREE} onPick={(d, h) => { setPeek(null); onCell(i, d, h); }} onPeek={pair ? undefined : (at) => setPeek((old) => (at ? (old?.index === i && old.day === at.day && old.hour === at.hour ? old : { index: i, ...at }) : null))} />
         </div>
       ))}

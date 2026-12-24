@@ -32,7 +32,11 @@ const there = (list: (number | null)[]) => list.filter((v) => v !== null);
 
 const place = new Map(cameras.map((c, i) => [c.id, i]));
 export const odds: Odd[] = week.unusual
-  .map(([id, d, hour, seen, usual]) => ({ index: place.get(id)!, day: d, hour, seen, usual }))
+  .map(([id, d, hour, seen]) => {
+    const index = place.get(id)!;
+    // The same mean of the other weekdays that the reading of the hour shows.
+    return { index, day: d, hour, seen, usual: mean(there([0, 1, 2, 3, 6].filter((o) => o !== d).map((o) => ownOf(index).week[o][hour - day.hours[0]]))) };
+  })
   .sort((a, b) => Math.abs(b.seen - b.usual) - Math.abs(a.seen - a.usual));
 export const oddAt = (cell: Pick<Cell, "index" | "day" | "hour">) => odds.find((o) => o.index === cell.index && o.day === cell.day && o.hour === cell.hour);
 

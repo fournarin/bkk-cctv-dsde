@@ -214,10 +214,10 @@ export function Home() {
     if (!map) return;
     const narrow = innerWidth < 760;
     const taken = panel === "with-camera" ? (narrow ? 0 : 480) : panel && innerWidth >= 1000 ? 340 : 0;
-    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * 0.68 : 130 };
+    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * (stop === null ? 0.68 : 0.54) : 130 };
     map.focus = picked === null || versus !== null ? null : { x: spots[picked][0], z: spots[picked][1] };
     map.touch();
-  }, [panel, picked, versus, state]);
+  }, [panel, picked, versus, stop, state]);
 
   const fly = useCallback((to: Partial<Pose>, seconds = 2.2) => {
     const map = city.current;
@@ -315,6 +315,7 @@ export function Home() {
 
   // The address follows the camera on the screen, so a reload or a bookmark comes back to it, and Back leaves it.
   const wrote = useRef<string | null>(null);
+  const leaving = useRef(() => {});
   useEffect(() => {
     if (state === "loading" || stop !== null) return;
     const now = picked === null ? (drawing && route.length ? `#${routeLink(line)}&day=${kind}&hour=${hourOf(minute)}` : "") : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}`;
@@ -332,12 +333,25 @@ export function Home() {
         // Closing something is going back to what it was opened from.
         returning.current = now;
         history.back();
-      } else if (opened && !history.state?.sheet) history.pushState({ from: location.hash }, "", here);
+      } else if (opened && !history.state?.sheet && !history.state?.tour) history.pushState({ from: location.hash }, "", here);
       else history.replaceState(opened ? { from: "" } : history.state, "", here);
     } catch {
       // Some embedded pages may not change their address; nothing else depends on it.
     }
   }, [state, stop, playing, picked, versus, kind, minute, drawing, route, line]);
+  // Back leaves the tour, not the page.
+  const touring = stop !== null;
+  useEffect(() => {
+    if (!touring) return;
+    try {
+      if (!history.state?.tour) history.pushState({ tour: true }, "", location.pathname + location.search);
+    } catch {
+      return;
+    }
+    const leave = () => leaving.current();
+    addEventListener("popstate", leave);
+    return () => removeEventListener("popstate", leave);
+  }, [touring]);
   // On a phone the search covers the page, so Back should close it.
   useEffect(() => {
     if (!searching || innerWidth >= 760 || history.state?.sheet || location.hash.startsWith("#camera")) return;
@@ -356,7 +370,7 @@ export function Home() {
     if (!map || picked !== null || !route.length || line.length < 2) return;
     const [xs, zs] = [line.map((p) => p.x), line.map((p) => p.z)];
     const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    fly({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, far: clamp(Math.hypot(x1 - x0, z1 - z0) * (innerWidth < 760 ? 6 : 2.4), 2600, 30000), tilt: 62 }, 1.6);
+    fly({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, far: clamp(Math.hypot(x1 - x0, z1 - z0) * (innerWidth < 760 ? 6 : clamp(1920 / (innerWidth - 480), 2.4, 6)), 2600, 30000), tilt: 62 }, 1.6);
   }, [route, line, picked, fly]);
 
   const point = useCallback((index: number | null) => {
@@ -387,6 +401,7 @@ export function Home() {
     setLine([]);
     close();
     if (n === null) {
+      if (history.state?.tour) history.back();
       setCompare(null);
       setMinutes([before.current.minute, EVENING]);
       setKind(before.current.kind);
@@ -404,6 +419,10 @@ export function Home() {
       fly({ x: spots[s.pick][0], z: spots[s.pick][1], far: 1900, tilt: 36, turn: n * 40 }, 4);
     } else fly({ ...overview(), ...s.pose }, 3);
   }, [close, fly, settle]);
+
+  useEffect(() => {
+    leaving.current = () => go(null);
+  });
 
   const comparing = (c: Compare) => {
     settle();

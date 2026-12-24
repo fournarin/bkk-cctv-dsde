@@ -48,7 +48,8 @@ export function Dock(p: Props) {
     <div className="dock">
       <div className="row">
         <Choice label={t.colours} options={LENSES.map((l) => [l, t.lenses[l]] as const)} value={lens} onChange={p.onLens} />
-        {other ? <p className="legend"><span><i className="stroke" />{t.kinds.work}</span><span><i className="stroke other" />{t.kinds.free}</span></p> : <Legend t={t} lens={lens} />}
+        <Legend t={t} lens={lens} />
+        {other && <p className="legend"><span><i className="stroke" />{t.kinds.work}</span><span><i className="stroke other" />{t.kinds.free}</span></p>}
         <div className="tools">
           <button aria-pressed={compare !== null} onClick={() => p.onCompare(compare ? null : lens === "peak" ? "days" : "time")}><Icon name="compare" />{t.compare}</button>
           <button aria-pressed={p.drawing} onClick={p.onDraw}><Icon name="route" />{t.route}</button>
