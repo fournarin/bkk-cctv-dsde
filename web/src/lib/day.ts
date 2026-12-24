@@ -1,6 +1,7 @@
 import raw from "@/data/opening.json";
 
 export type Group = "morning" | "even" | "evening";
+export type Kind = "work" | "free";
 export type Camera = {
   id: number;
   th: string;
@@ -8,55 +9,67 @@ export type Camera = {
   lat: number;
   lon: number;
   group: Group;
-  /** Vehicles in the evening rush for each one in the morning rush. */
+  /** Vehicles in the evening rush for each one in the morning rush, on working days. */
   ratio: number;
-  /** Mean vehicles in view per hour; null when the camera sent no new picture. */
-  hours: (number | null)[];
-  mean: number;
+  /** Leans to the same rush on every working day that could be checked. */
+  steady: boolean;
+  /** Mean vehicles in view from 06:00 to 20:00, averaged over the working days. */
+  hours: number[];
+  /** The same for Saturday and Sunday; null when no camera picture was usable. */
+  weekend: (number | null)[];
 };
 
 export const day = raw as unknown as {
-  date: string;
   hours: number[];
   steps: number[];
   sheet: [number, number];
-  lean: number;
   counts: Record<Group, number>;
-  sensitivity: Record<string, Partial<Record<Group, number>>>;
-  sameWay: { days: number; cameras: number; chance: number };
-  /** Cameras whose result on this one day differs from their group, or that have no evening pictures. */
-  theDay: { differ: number; opposite: number; missing: number };
+  sensitivity: Record<string, Record<Group, number>>;
+  days: number;
   cameras: Camera[];
 };
 
+export const cameras = day.cameras;
 export const FIRST = day.steps[0];
 export const LAST = day.steps[day.steps.length - 1];
-export const GROUPS: Group[] = ["morning", "even", "evening"];
+export const BUSY = 1.1;
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 
-/** A camera's index at minute t: vehicles in view divided by its own mean that day. */
-export function busyAt(camera: Camera, t: number): number | null {
-  // Hourly means sit at the middle of their hour, straight lines between them.
-  const x = clamp((t - 30) / 60 - day.hours[0], 0, day.hours.length - 1);
-  const i = Math.min(Math.floor(x), day.hours.length - 2);
-  const f = x - i;
-  const [a, b] = [camera.hours[i], camera.hours[i + 1]];
-  if (a === null || b === null) return (f < 0.5 ? a : b) === null ? null : (a ?? b)! / camera.mean;
-  return (a * (1 - f) + b * f) / camera.mean;
+/** A camera's own average on a working day: the "usual" that every figure on the page is compared with. */
+const usual = new Map(cameras.map((c) => [c, average(c.hours)]));
+
+/** Hour by hour, how many times its own usual a camera shows. */
+export function curve(camera: Camera, kind: Kind): number[] {
+  const list = kind === "work" ? camera.hours : camera.weekend;
+  return list.map((v, i) => (v ?? ((list[i - 1] ?? list[i + 1])! + (list[i + 1] ?? list[i - 1])!) / 2) / usual.get(camera)!);
+}
+const curves = { work: cameras.map((c) => curve(c, "work")), free: cameras.map((c) => curve(c, "free")) };
+
+/** Hourly means sit at the middle of their hour, with straight lines between them. */
+export function at(line: number[], minute: number) {
+  const x = clamp((minute - 30) / 60 - day.hours[0], 0, line.length - 1);
+  const i = Math.min(Math.floor(x), line.length - 2);
+  return line[i] + (line[i + 1] - line[i]) * (x - i);
+}
+export const busyAt = (index: number, minute: number, kind: Kind) => at(curves[kind][index], minute);
+export const busyCount = (minute: number, kind: Kind) => curves[kind].filter((line) => at(line, minute) >= BUSY).length;
+export const cityCurve = (kind: Kind) => together(cameras.map((_, i) => i), kind);
+
+/** Several cameras as one, each with equal weight. */
+export function together(indexes: number[], kind: Kind) {
+  return day.hours.map((_, h) => average(indexes.map((i) => curves[kind][i][h])));
 }
 
-/** The day shows a camera as busy from 10% above its own average. */
-export const isBusy = (camera: Camera, t: number) => (busyAt(camera, t) ?? 0) >= 1.1;
+/** The quietest and the busiest hour between 06:00 and 20:59. */
+export function extremes(line: number[]) {
+  const low = line.indexOf(Math.min(...line));
+  const high = line.indexOf(Math.max(...line));
+  return { low: day.hours[low], high: day.hours[high], lowAt: line[low], highAt: line[high] };
+}
+export const peakHour = (index: number, kind: Kind) => extremes(curves[kind][index]).high;
 
 export const clock = (t: number) =>
   `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-
-/** Cameras in wall order: by group, then from the most morning to the most evening. */
-export const wall = GROUPS.map((group) => ({
-  group,
-  members: day.cameras
-    .map((camera, slot) => ({ camera, slot }))
-    .filter((c) => c.camera.group === group)
-    .sort((a, b) => a.camera.ratio - b.camera.ratio),
-}));
+export const hourSpan = (h: number) => `${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00`;

@@ -1,7 +1,7 @@
-"""Build the opening view: 99 cameras through one Tuesday, 25 August 2026.
+"""Numbers for the live city: 99 cameras through an average working day, 25 to 31 August 2026.
 
     python web/scripts/build_opening.py                    # numbers only
-    python web/scripts/build_opening.py --frames <folder>  # numbers and picture sheets
+    python web/scripts/build_opening.py --frames <folder>  # numbers and picture sheets (Tuesday 25 August)
 
 <folder> holds <camera_id>/20260825_HHMMSS.jpg from the course image archive. The
 originals are not in git. Sheets are published at half the original size (176x144)
@@ -59,14 +59,11 @@ def split(ratio: pd.Series, threshold: float) -> pd.Series:
     return pd.Series(np.select([ratio.le(1 / threshold), ratio.ge(threshold)], ["morning", "evening"], "even"), index=ratio.index)
 
 
-def same_way(weekdays: pd.DataFrame) -> dict:
-    """How many cameras lean the same way on every weekday that has both rushes."""
-    days = {}
-    for day, hours in weekdays.groupby("date"):
-        days[str(day.date())] = evening_to_morning(hours).dropna().gt(1)
-    table = pd.DataFrame(days).dropna().astype(bool)
-    agree = table.all(axis=1) | ~table.any(axis=1)
-    return {"days": len(days), "cameras": int(agree.sum()), "chance": round(len(table) / 2 ** (len(days) - 1))}
+def same_way(weekdays: pd.DataFrame) -> pd.Series:
+    """True for a camera that leans the same way on every weekday, all of which must have both rushes."""
+    days = pd.DataFrame({day: evening_to_morning(hours) for day, hours in weekdays.groupby("date")}).dropna().gt(1)
+    print("cameras by chance alone:", round(len(days) / 2 ** (days.shape[1] - 1)))
+    return days.all(axis=1) | ~days.any(axis=1)
 
 
 def broken_frames() -> set[str]:
@@ -123,10 +120,11 @@ def main() -> None:
     weekdays = hours.loc[hours["date"].dt.dayofweek.lt(5) & hours["date"].ne("2026-08-27")]
     ratio = evening_to_morning(weekdays)
     groups = split(ratio, LEAN)
-    shown = weekdays.loc[weekdays["date"].eq(DAY)].pivot(index="camera_id", columns="hour", values="mean")
-    shown = shown.reindex(index=ratio.index, columns=HOURS)
-    assert len(shown) == 99
-    print("hours without new frames on the day:", {int(i): int(n) for i, n in shown.isna().sum(axis=1).items() if n})
+    shown = weekdays.groupby(["camera_id", "hour"])["mean"].mean().unstack().reindex(columns=HOURS)
+    assert len(shown) == 99 and shown.notna().all(axis=None)
+    free = hours.loc[hours["date"].dt.dayofweek.ge(5)].groupby(["camera_id", "hour"])["mean"].mean().unstack()
+    free = free.reindex(index=ratio.index, columns=HOURS)
+    steady = same_way(weekdays).reindex(shown.index, fill_value=False)
     names = pd.read_csv(WEB / "scripts/names.csv").set_index("id")
     places = pd.read_csv(ROOT / "data/external/cameras.csv").set_index("camera_id")
     assert set(names.index) == set(shown.index)
@@ -136,29 +134,20 @@ def main() -> None:
         "id": i, "th": names.th[i], "en": names.en[i],
         "lat": round(float(places.lat[i]), 5), "lon": round(float(places.lon[i]), 5),
         "group": groups[i], "ratio": round(float(ratio[i]), 3),
-        "hours": [None if np.isnan(v) else round(float(v), 1) for v in shown.loc[i]],
-        "mean": round(float(shown.loc[i].mean()), 2),
+        "hours": [round(float(v), 2) for v in shown.loc[i]],
+        "weekend": [None if np.isnan(v) else round(float(v), 2) for v in free.loc[i]],
+        "steady": bool(steady[i]),
     } for i in ids]
     def count(threshold: float) -> dict[str, int]:
         return {name: int(split(ratio, threshold).eq(name).sum()) for name in ["morning", "even", "evening"]}
 
-    # How far the one day on the wall agrees with the groups.
-    alone = evening_to_morning(weekdays.loc[weekdays["date"].eq(DAY)]).dropna()
-    today = split(alone, LEAN)
-    leaning = groups.reindex(alone.index)
-    the_day = {
-        "differ": int(today.ne(leaning).sum()),
-        "opposite": int((today.ne(leaning) & today.ne("even") & leaning.ne("even")).sum()),
-        "missing": len(groups) - len(alone),
-    }
-
     data = {
-        "date": str(DAY.date()), "hours": HOURS, "steps": STEPS, "sheet": [COLUMNS, SHEET_ROWS],
+        "hours": HOURS, "steps": STEPS, "sheet": [COLUMNS, SHEET_ROWS],
         "lean": LEAN, "counts": count(LEAN), "sensitivity": {f"{t:.2f}": count(t) for t in [1.05, 1.10, 1.15, 1.20]},
-        "sameWay": same_way(weekdays), "theDay": the_day, "cameras": cameras,
+        "days": weekdays["date"].nunique(), "cameras": cameras,
     }
     (WEB / "src/data/opening.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    print(json.dumps(data["sensitivity"]), json.dumps(data["sameWay"]), json.dumps(the_day), sep="\n")
+    print(json.dumps(data["sensitivity"]), "same way every day:", int(steady.sum()))
     if args.frames:
         sheets(args.frames, ids)
 
