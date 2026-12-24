@@ -199,8 +199,18 @@ select option { color: #14171f; background: #fff; }
 .top { position: absolute; z-index: 6; top: 20px; right: 20px; display: flex; gap: 2px; }
 .round { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 480; font-size: 13px; flex: none; color: var(--ink); transition: background-color 0.2s; }
 .round:hover { background: var(--lift); }
-.fold { position: absolute; z-index: 6; top: 20px; left: calc(var(--left) + 14px); color: var(--soft); transition: left 0.6s var(--ease), color 0.2s, background-color 0.2s; }
-.fold:hover { color: var(--ink); }
+/* A hairline at the edge of the panel. Under the pointer it bends into an arrow that says which way the panel goes. */
+.fold { position: absolute; z-index: 6; top: calc(50% - 90px); left: calc(var(--left) + 2px); width: 36px; height: 88px; display: grid; place-content: center; transition: left 0.6s var(--ease); }
+.fold i { width: 2.5px; height: 17px; border-radius: 2px; background: #fff; opacity: 0.42; box-shadow: 0 0 10px rgb(0 0 0 / 0.5); transition: rotate 0.35s var(--ease), translate 0.35s var(--ease), opacity 0.25s; }
+.fold i:first-child { margin-bottom: -1.5px; }
+.fold:is(:hover, :focus-visible) i { opacity: 1; }
+.fold:is(:hover, :focus-visible) i:first-child { rotate: 24deg; }
+.fold:is(:hover, :focus-visible) i:last-child { rotate: -24deg; }
+.folded .fold i { opacity: 0.72; }
+.folded .fold i:first-child, .folded .fold:is(:hover, :focus-visible) i:first-child { rotate: -24deg; }
+.folded .fold i:last-child, .folded .fold:is(:hover, :focus-visible) i:last-child { rotate: 24deg; }
+.folded .fold:hover i { translate: 2px 0; }
+@media (hover: none) { .fold i { opacity: 0.7; } .fold i:first-child { rotate: 24deg; } .fold i:last-child { rotate: -24deg; } }
 .top, .controls { filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.55)); }
 
 .over { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: clip; }

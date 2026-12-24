@@ -611,8 +611,8 @@ export function Home() {
       ) : panel !== "with-list" && <h1 className="sr">{t.name}</h1>}
 
       {panel && (
-        <button className="round fold" aria-expanded={!folded} onClick={() => setFolded(!folded)} aria-label={folded ? t.unfold : t.fold} title={folded ? t.unfold : t.fold}>
-          <Icon name={folded ? "unfold" : "fold"} />
+        <button className="fold" aria-expanded={!folded} onClick={() => setFolded(!folded)} aria-label={folded ? t.unfold : t.fold} title={folded ? t.unfold : t.fold}>
+          <i /><i />
         </button>
       )}
       <List
