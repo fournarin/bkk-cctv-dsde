@@ -1,6 +1,6 @@
 # Bangkok, 99 cameras
 
-The site behind [bangkok-99-cameras.pages.dev](https://bangkok-99-cameras.pages.dev/?lang=en). What it does and what its figures mean is in the [main README](../README.md).
+The site behind [bangkok-99-cameras.pages.dev](https://bangkok-99-cameras.pages.dev/?lang=en). What it does and what its figures mean is in [Inside the map](../docs/map.md).
 
 ```bash
 npm ci
