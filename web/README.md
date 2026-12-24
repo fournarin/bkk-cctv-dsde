@@ -1,41 +1,36 @@
-# กรุงเทพฯ 99 กล้อง (เว็บเวอร์ชันของนรินธร)
+# Bangkok, 99 cameras
 
-เปิดดูได้ที่ https://bangkok-99-cameras.onrender.com
+The site behind [bangkok-99-cameras.pages.dev](https://bangkok-99-cameras.pages.dev/?lang=en). What it does and what its figures mean is in the [main README](../README.md).
 
-แผนที่กรุงเทพฯ สามมิติจากกล้องจราจร 99 ตัว ใช้ตอบว่า "จุดนี้ควรไปทำงาน ส่งของ หรือผ่านตอนไหน และเชื่อตัวเลขได้แค่ไหน"
-ต่อยอดจากข้อมูลของกลุ่ม e3bandonkhumueangv2 แยกจาก `dashboard/` ของกลุ่มทั้งหมด
-
-- แผนที่สามมิติ แสงตามตำแหน่งดวงอาทิตย์จริง ดูเป็นค่าเฉลี่ยหรือเลือกวันใดวันหนึ่งใน 7 วัน
-- รายการกล้อง 99 ตัว ค้นหา เรียงตามที่เยอะหรือโล่งสุด และ 66 ชั่วโมงที่ผิดจากวันอื่น
-- หน้ากล้อง: ภาพจริงของทุกชั่วโมงที่มีข้อมูล ตาราง 7 วัน × 15 ชั่วโมง ช่วงโล่งสุดในเวลาที่ทำงานได้ กล้องใกล้เคียง และความน่าเชื่อถือ
-- เทียบสองเวลา วันทำงานกับวันหยุด หรือสองจุด วาดเส้นทาง แชร์ลิงก์ พิมพ์ และดาวน์โหลด CSV
-
-```sh
+```bash
 npm ci
-npm run dev      # เปิด http://localhost:3000
-npm run build    # ได้เว็บแบบไฟล์นิ่งใน out/
+npm run dev      # http://localhost:3000
+npm run lint
+npm run build    # static files in out/
 ```
 
-## ข้อมูล
+## Where things are
 
-| คำสั่ง | สร้างอะไร |
-| --- | --- |
-| `python3 scripts/build_opening.py [--frames <folder>]` | ค่าเฉลี่ยรายชั่วโมง `src/data/opening.json` และภาพวันอังคาร `public/day` |
-| `python3 scripts/build_week.py [--picks picks.json]` | ทั้งสัปดาห์ ชั่วโมงผิดปกติ ฝน เรื่องแจ้ง `src/data/week.json` |
-| `python3 scripts/build_week.py --sheets cctv_images.zip --picks picks.json --out public/week` | แผ่นภาพของกล้องแต่ละตัว |
-| `python3 scripts/city/pack.py <overture> public/live` | ตึก ถนน แม่น้ำ ราง จาก Overture Maps |
+| Path | What |
+|:--|:--|
+| `src/components` | The page: map, list, camera, comparison, timeline |
+| `src/lib/live` | The city: camera moves, light, shaders, labels |
+| `src/lib/day.ts`, `week.ts` | Every figure on the page starts here |
+| `src/lib/copy.ts` | All words, in Thai and English |
+| `src/data` | Figures by hour and by day |
+| `public/day`, `week`, `live` | Camera pictures and the 3D city |
 
-ภาพที่ขึ้นเว็บย่อเหลือไม่เกิน 176×144 เสมอ เพื่อไม่ให้อ่านป้ายทะเบียนหรือจำหน้าคนได้
+## Making the data again
 
-## สิ่งที่ข้อมูลนี้บอกไม่ได้
+Run these from the root of the repo. The picture steps need the course image archive, which is not in git.
 
-- เป็นจำนวนรถในภาพนิ่ง ไม่ใช่ความเร็วหรือปริมาณรถที่ผ่าน และเทียบกล้องกับตัวมันเองเท่านั้น
-- มีสัปดาห์เดียว 25–31 ส.ค. 2026 ค่าเฉลี่ยวันทำงานใช้ 4 วัน ไม่รวมพฤหัสฯ เพราะแทบไม่มีภาพช่วงเช้า
-- โมเดลพลาดเฉลี่ย 2.51 คันต่อภาพ เมื่อนับได้ตั้งแต่ 10 คันขึ้นไปพลาดราว 4.4 คัน และหลังมืดยังไม่ได้วัดแยก จึงไม่แนะนำช่วงเวลาหลัง 18:00
-- ความสูงตึกส่วนใหญ่เป็นค่าประมาณและยืดให้เห็นชัด ไฟรถที่วิ่งเป็นภาพประกอบ
+| Command | Makes |
+|:--|:--|
+| `python web/scripts/build_opening.py [--frames <folder>]` | Hourly averages in `src/data/opening.json`, and Tuesday's pictures in `public/day` |
+| `python web/scripts/build_week.py [--picks picks.json]` | The whole week, unusual hours, rain and reports in `src/data/week.json` |
+| `python web/scripts/build_week.py --sheets cctv_images.zip --picks picks.json --out web/public/week` | One sheet of pictures for each camera |
+| `python web/scripts/city/pack.py <overture> web/public/live` | Buildings, roads, river and rail from Overture Maps. Also needs `pip install shapely mapbox_earcut` |
 
-ข้อมูลแผนที่: Overture Maps, © OpenStreetMap contributors · โอเพนซอร์สที่ใช้: Next.js, three.js, SunCalc, Lucide
+Pictures on the site are never larger than 176 × 144, to keep faces and number plates unreadable.
 
-## เอาขึ้นเว็บ
-
-`render.yaml` ที่รากของ repo ตั้งค่าไว้ให้ Render สร้างเป็นเว็บไฟล์นิ่งแล้ว
+[MIT License](LICENSE) for the code. The figures, pictures and map data keep the terms of their sources.

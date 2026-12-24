@@ -1,200 +1,131 @@
 <div align="center">
 
-# Bangkok CCTV Image Analysis
+<br>
 
-**Turning 60,000+ Bangkok traffic-camera frames into vehicle counts, statistically tested insights and an interactive BI dashboard.**
+# Bangkok, 99 cameras
 
-![Python](https://img.shields.io/badge/Python-pandas%20%C2%B7%20numpy-3776AB?logo=python&logoColor=white)
-![YOLO](https://img.shields.io/badge/YOLO26s-fine--tuned-111111)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-88%20passed-2ea44f)
-![Data sources](https://img.shields.io/badge/external%20data-5%20APIs-0077d4)
+**When is this road quiet?**<br>
+A 3D map of one week of Bangkok traffic, counted from 60,000 camera pictures.
 
-[![Watch the video](https://img.shields.io/badge/%E2%96%B6%20Watch%20the%20presentation-YouTube-FF0000?logo=youtube&logoColor=white)](https://youtu.be/kpbQz4qA5GY)
-[![Live dashboard](https://img.shields.io/badge/Live%20dashboard-e3--dsde--bi.vercel.app-000000?logo=vercel&logoColor=white)](https://e3-dsde-bi.vercel.app/)
+<sub>By Narinthon Yangngam, on data from a six-person course project at Chulalongkorn University</sub>
 
-Group **e3bandonkhumueangv2** · DSDE 2110403 Data Science and Data Engineering · Chulalongkorn University · Semester 1, 2026
+[**Open the map**](https://bangkok-99-cameras.pages.dev/?lang=en) &nbsp;&nbsp;·&nbsp;&nbsp; [How the numbers are made](#behind-the-numbers)
 
-**[▶ Video presentation](https://youtu.be/kpbQz4qA5GY)** · **[Live dashboard](https://e3-dsde-bi.vercel.app/)**
+<br>
 
-<img src="docs/assets/dashboard_demo.gif" alt="Dashboard demo: filtering to weekends 16:00–20:00 recomputes every number and chart, then the Sao Chingcha camera page, the camera comparison and the findings page" width="100%">
+<a href="https://bangkok-99-cameras.pages.dev/?lang=en"><img src="docs/media/hero.webp" width="100%" alt="The 3D map of Bangkok turning slowly while a weekday runs from early morning into night. The light follows the sun, and the clock, the list and the colours of 99 cameras change by the hour."></a>
 
 </div>
 
-## At a glance
+<br>
 
-The brief gave us still images from **100 Bangkok Metropolitan Administration (BMA) traffic cameras, 61,319 frames** taken on 25–31 August 2026. They were only pictures, with no numbers to analyse.
-We built the whole system end to end:
+Bangkok's traffic cameras show the road now. They do not say when it is usually quiet. This map does, for 99 places, and it shows how far to trust the answer.
 
-1. **Count vehicles** with a YOLO26s model we fine-tuned, counting only inside a hand-drawn road region (ROI) for each of the 100 cameras.
-2. **Scrape 5 external sources** (rain, PM2.5, OpenStreetMap, sunrise/sunset times, Traffy Fondue citizen reports) and join them to every frame.
-3. **Clean the data and build one central table** of 11,200 camera-hours, with QC rules that flag bad data instead of deleting it.
-4. **Answer 4 questions** with statistical tests (permutation tests, K-means), reporting both the findings and the questions the data cannot answer yet.
-5. **Present everything in a BI dashboard** in Thai and English, filterable by day and hour, with a drill-down page for every camera.
+It runs in the browser, in English and Thai, on a computer or a phone. No account needed.
 
-The whole pipeline reruns with one command, `make pipeline`, and 88 tests guard it.
+<br>
 
-| Cameras analysed | Frames counted | Camera-hours | External sources | Traffy reports | Tests |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| **99** | **60,204** | **11,200** | **5** | **1,127** | **88** |
+## Pick a place
 
-## Results
+Every camera opens to its whole week. The picture behind each hour, the quietest hours to work or deliver, the hours that broke the pattern, and how wrong the model tends to be there.
 
-The numbers below come from the [findings report](reports/traffic_insights.md) and the [analysis notebook](notebooks/traffic_data_science.ipynb).
-Each camera sees a different amount of road, so every comparison is made within the same camera first.
+<img src="docs/media/camera.webp" width="100%" alt="The page of the camera on Ratchaphruek Road near Thoet Thai 21. On an average weekday from 17:00 to 18:00 there are 17 vehicles in view, against 7.6 over the whole day. A grid shows seven days by fifteen hours, and below it the quietest two-hour windows.">
 
-### 1. Opposite directions of the same road peak at different times
+<br>
 
-In **5 of 6 camera pairs**, the gap between the two directions swings across the day by more than chance would allow (permutation test shuffling hours 1,000 times, p < 0.05).
-The clearest case is **in front of Big C Lat Phrao**: the direction index moves from **−0.36 at 06:00** (the side heading to Lat Phrao is busier) to **+0.26 at 20:00** (the reverse),
-and the pattern holds on **every day** with data (swing 0.62, p = 0.001).
+## Put two hours side by side
 
-<img src="docs/figures/traffic_tidal.png" alt="Direction index scaled by each camera's mean; pair 136/137 swings from −0.36 at 06:00 to +0.26 at 20:00" width="85%">
+Drag the divider from the morning rush to the evening one, or from weekdays to the weekend. At 07:40, 51 places are busy. At 17:40, 67.
 
-### 2. Rain barely changes the number of vehicles, except at Sao Chingcha
+<img src="docs/media/compare.webp" width="100%" alt="The same city split in two, at 07:40 on the left in blue morning light and at 17:40 on the right in low evening sun. 51 places are busy on the left and 67 on the right.">
 
-Across 99 cameras, the median rain-minus-dry difference is only **−0.04 vehicles per frame (−0.7%)**.
-After a test that accounts for picking the most extreme camera out of 99, one camera remains: **Sao Chingcha Intersection**, where vehicles per frame drop from **11.67 to 7.00 (−40%)** when it rains (family-wise p = 0.029).
-The camera near Samsenwittayalai School, which appears to gain 24% in the rain, does not pass the test (p = 0.625), so we draw no conclusion there.
+<br>
 
-<img src="docs/figures/traffic_rain.png" alt="Rain-minus-dry difference for the 10 cameras with the largest gaps; camera 395 passes the test" width="85%">
+## Draw your way to work
 
-### 3. Does congestion on Ratchadaphisek Road spread downstream? This data cannot tell
+Trace a line on the map. It finds the cameras along it, and the daytime hours with the fewest vehicles in view.
 
-If congestion spread along the road, the downstream camera should follow the upstream one after a delay. Instead, **all 5 pairs** peak at zero or negative lag (best r = 0.34 at −15 minutes).
-Frames arrive roughly every 15 minutes, which is too coarse for cameras less than 2 km apart, so we report this question as unresolved.
+<img src="docs/media/route.webp" width="100%" alt="A line drawn along Phetchaburi Road meets four cameras. At 17:40 they show 18% more vehicles than average, and 06:00 to 08:00 is the lightest time before dark.">
 
-<img src="docs/figures/traffic_ratchada.png" alt="Pearson r at different lags for camera pairs on Ratchadaphisek Road" width="85%">
+<br>
 
-### 4. Daily traffic rhythms fall into 3 groups
+## On a phone
 
-K-means on the shape of each camera's hourly profile finds a **morning-peak group of 25 cameras** (1.41× the camera mean at 07:00), a **strong evening-peak group of 21** (1.57× at 17:00) and a **mild evening-peak group of 53** (1.19×).
-Strong-evening cameras have on average **0.48 rail stations within 300 m**, against 0.12 and 0.17 for the other groups (a descriptive statistic).
-Silhouette is highest with 2 groups (0.28), but we keep 3 (0.20) because the third group separates the strong evening peak, which is more useful in practice.
+<img src="docs/media/phones.webp" width="100%" alt="Three phones showing the city at 18:50, the page of one camera, and the comparison of 07:40 with 17:40.">
 
-<img src="docs/figures/traffic_clusters.png" alt="Daily profiles of the three camera groups" width="85%">
+<br>
 
-### Supplementary results from the scraped data
+## What the week showed
 
-- **PM2.5 vs vehicles:** the median within-camera Spearman ρ is **0.00**, positive at only **51 of 99 cameras**, so PM2.5 does not track vehicle counts this week.
-- **Traffy Fondue:** traffic complaints around cameras do not differ clearly between the 3 groups (p = 0.275).
-- **Weekdays vs weekends:** on weekends the average falls from 8.7 to **7.3 vehicles per frame**, and the busiest hour moves from **17:00 to 12:00**.
+| Finding | What the pictures say |
+|:--|:--|
+| **The evening rush reaches more places** | 67 are busy at 17:40, against 51 at 07:40. By place, 41 are heavier in the evening, 37 in the morning and 21 about even, where heavier means a gap of 10% or more. |
+| **Most places keep their habit** | 55 of 99 were heavier in the same rush, by any margin, on all four weekdays checked. Chance alone would give about 12. |
+| **Two sides of one road disagree** | In front of Big C Lat Phrao, the side towards Lat Phrao is relatively busier at 06:00 and the other side at 20:00, on every day with data. The swing is larger than chance (*p* = 0.001). |
+| **Few hours broke the pattern** | Of 7,023 weekday hours, 66 stood clearly apart from the same hour on other days. |
 
-### Vehicle-counting model
+The third finding comes from the group's study, which also tested rain, spillover along Ratchadaphisek Road, and daily rhythms. Read it in the [full report](reports/traffic_insights.md) (in Thai) or the [notebook](notebooks/traffic_data_science.ipynb).
 
-Evaluated on 98 hand-labelled test images ([comparison](data/evaluation/finetune_yolo26s_cctv_v1/comparison.csv)).
+<br>
 
-| | Base YOLO26s | Fine-tuned |
-|---|:---:|:---:|
-| Motorcycle recall | 14.0% | **48.3%** |
-| Mean absolute counting error | 3.19 vehicles/frame | **2.51 vehicles/frame** |
+## Behind the numbers
 
-The model still undercounts by 1.69 vehicles per frame on average. This is why the analysis compares within cameras and never compares raw counts across cameras.
+1. **Pictures.** 61,319 still frames from 100 city cameras, 25 to 31 August 2026.
+2. **Counting.** A YOLO26s model, tuned on hand-labelled frames, counts vehicles inside a road area drawn for each camera.
+3. **Cleaning.** One camera without usable counts is left out, and so are frozen and damaged frames. An hour with too few pictures stays empty. It never becomes zero.
+4. **Comparing.** Each camera is compared only with itself. Busy means 10% or more above that place's own weekday average, after rounding.
+5. **Drawing.** The city is built from open map data and lit from where the sun stood at that minute.
 
-## BI dashboard
+### What it cannot tell you
 
-**Try it live: [e3-dsde-bi.vercel.app](https://e3-dsde-bi.vercel.app/)**
+- Speed, or how many vehicles pass. These are vehicles in view in still pictures.
+- Whether one road is busier than another. Cameras see different amounts of road.
+- Any other week. This is one week, and one weekend. Weekday averages leave out Thursday, which has almost no morning pictures.
+- An exact count. On 98 test pictures the model is off by 2.51 vehicles on average and tends to miss some. It finds 48% of motorcycles.
+- Quiet hours after dark. The model's accuracy at night has not been measured on its own, so no hour after 18:00 is suggested.
 
-Built with Next.js 16, Recharts and Leaflet and deployed on Vercel. It reads the data committed in this repo and has dark and light themes in Thai and English.
+Colour appears on a road only near a camera. Most building heights are estimates, stretched to read clearly, and the moving lights are an illustration. Camera pictures are 176 × 144 or smaller, to keep faces and number plates unreadable.
 
-| Page | What you can do |
-|---|---|
-| Overview | Filter by day and hour range; the KPIs, day × hour heatmap, hourly chart, vehicle mix and daily chart recompute instantly |
-| Camera map | See all 99 cameras, filter them by daily-pattern group and search by name |
-| Camera detail | Follow one camera through the week: rain vs dry, surroundings, vehicles vs PM2.5 and Traffy reports |
-| Compare | Put two cameras side by side, hour by hour |
-| Findings | Explore the 4 results as interactive charts, plus the PM2.5 and Traffy supplement |
+<br>
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/figures/slides/dashboard_overview_filter_en.png" alt="Overview filtered to weekends 16:00–20:00"><br><sub>Overview filtered to weekends, 16:00–20:00</sub></td>
-    <td width="50%"><img src="docs/figures/slides/dashboard_camera_395_en.png" alt="Sao Chingcha camera page"><br><sub>Sao Chingcha camera: hourly vehicles against PM2.5</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/figures/slides/dashboard_compare_en.png" alt="Comparing the two directions in front of Big C Lat Phrao"><br><sub>Compare: the two directions in front of Big C Lat Phrao</sub></td>
-    <td width="50%"><img src="docs/figures/slides/dashboard_insights_pm25_en.png" alt="Findings page, PM2.5 and Traffy section"><br><sub>Findings: traffic, PM2.5 and complaints</sub></td>
-  </tr>
-</table>
+## Run it
 
-## Architecture
-
-```mermaid
-flowchart LR
-    A[CCTV frames<br/>100 cameras · 61,319 frames] --> B[Image quality checks<br/>blank · distorted frames]
-    A --> C[Computer vision<br/>ROI + fine-tuned YOLO26s]
-    D[Web scraping, 5 sources<br/>Open-Meteo · Air Quality<br/>OSM Overpass · Sunrise-Sunset<br/>Traffy Fondue] --> E
-    B --> E[Data engineering<br/>gold tables<br/>images · camera_hour · cameras]
-    C --> E
-    E --> F[Data science<br/>permutation tests · K-means]
-    E --> G[BI dashboard<br/>Next.js]
-    F --> H[4 insights]
-    F --> G
-```
-
-| Component | Details | Docs |
-|---|---|---|
-| Web scraping | 5 sources, above the brief's minimum of 3. Every request goes through `CachedClient`, which retries and stores raw responses, so runs are reproducible offline | [external_data.md](docs/external_data.md) |
-| Data engineering | Bad frames are flagged, not deleted; hours without frames stay empty instead of becoming zero; 3 gold tables | [data_engineering.md](docs/data_engineering.md) |
-| Computer vision | ROIs for all 100 cameras, a fine-tuned YOLO26s and a human-review queue for low-confidence frames | [computer_vision.md](docs/computer_vision.md) |
-| Data science | 4 questions tested with permutation tests; the number of groups chosen with silhouette | [notebook](notebooks/traffic_data_science.ipynb) |
-| BI dashboard | 5 pages; a script checks the numbers on screen against pandas | [dashboard/README.md](dashboard/README.md) |
-
-## Counting inside the road region (ROI)
-
-Vehicles are counted only inside a hand-drawn road region for each camera. A box counts when the midpoint of its bottom edge is inside the ROI.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/figures/slides/roi_136.jpg" alt="Camera 136 near Big C Lat Phrao, daytime, ROI with 4 vehicles counted"><br><sub>#136 near Big C Lat Phrao · day · 4 counted (3 cars, 1 motorcycle)</sub></td>
-    <td width="50%"><img src="docs/figures/slides/roi_395.jpg" alt="Camera 395 Sao Chingcha, night, ROI with 7 vehicles counted"><br><sub>#395 Sao Chingcha · night · 7 counted (4 cars, 3 motorcycles)</sub></td>
-  </tr>
-</table>
-
-<sub>Yellow = ROI · blue = car · green = motorcycle · grey = outside the ROI, not counted</sub>
-
-## Getting started
+You need [Node.js](https://nodejs.org) 22.
 
 ```bash
-git clone https://github.com/E3-Embed/bkk-cctv-dsde.git
-cd bkk-cctv-dsde
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
-make pipeline          # external data (cache) → gold tables → notebook → dashboard → tests → check the numbers are unchanged
-```
-
-Run the dashboard:
-
-```bash
-cd dashboard
+git clone https://github.com/fournarin/bkk-cctv-dsde.git
+cd bkk-cctv-dsde/web
 npm ci
-npm run dev            # http://localhost:3000
+npm run dev
 ```
 
-The original CCTV frames and model weights are not stored in git. `make pipeline` does not need them, because the vehicle counts are committed.
-Running the model on images yourself, annotation and every table are covered in the [developer guide](docs/developer_guide.md).
+The data is in the repo, so the map works right away at `localhost:3000`. `npm run build` writes a static site to `web/out`, and any static host can serve it. This one is on Cloudflare Pages.
 
-## Team
+| Where | What |
+|:--|:--|
+| [`web/`](web) | This site: Next.js, TypeScript, three.js with its own shaders, plain CSS |
+| [`src/`](src), [`scripts/`](scripts), [`tests/`](tests) | The group's data pipeline and vehicle counting, in Python |
+| [`data/`](data) | Counts, road areas, test labels and the tables built from them |
+| [`dashboard/`](dashboard) | The group's first dashboard |
+| [`docs/`](docs/developer_guide.md) | Guides to the pipeline |
 
-Group **e3bandonkhumueangv2**
+<br>
 
-| Name | Role |
-|---|---|
-| นรินธร ยางงาม | Project lead · web scraping and the 5 external sources · integration of all components |
-| รชาทัช บุญพัฒน์ | Data cleaning |
-| กษิดิศ ประจงการ | Data engineering · computer vision |
-| ฐากูร นันตสุวรรณ | Data science · insights |
-| อธิปัตย์ สาระมาศ | Data science · insights |
-| ปุณยวีร์ พัฒนประดิษฐ์ | BI dashboard UI |
+## Credits
 
-## Limitations
+The map is Narinthon Yangngam's own version. It stands on a course project by group e3bandonkhumueangv2 for Data Science and Data Engineering at Chulalongkorn University. The original lives at [E3-Embed/bkk-cctv-dsde](https://github.com/E3-Embed/bkk-cctv-dsde).
 
-- A still frame shows how many vehicles are visible at that moment, not their speed or how many pass per hour.
-- Camera angles and the amount of road in view differ, so comparisons are mainly made within the same camera.
-- The data covers one week, and PM2.5 and rain are gridded model values for the area, not roadside sensors.
+| Team | Part in the course project |
+|:--|:--|
+| **Narinthon Yangngam** | Project lead, web scraping of five external sources, integration |
+| **Rachatat Bunpat** | Data cleaning |
+| **Kasidit Prachongkan** | Data engineering, computer vision |
+| **Thakun Nantasuwan** | Data science, insights |
+| **Athipat Saramat** | Data science, insights |
+| **Punyawi Phatthanapradit** | Dashboard interface |
 
-## Further reading
+Camera pictures: Bangkok Metropolitan Administration. Map data: [Overture Maps](https://overturemaps.org) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Weather: [Open-Meteo](https://open-meteo.com). Reports: [Traffy Fondue](https://www.traffy.in.th). Built with [Next.js](https://nextjs.org), [three.js](https://threejs.org), [SunCalc](https://github.com/mourner/suncalc) and [Lucide](https://lucide.dev), and set in Inter and Anuphan.
 
-- [Full findings report](reports/traffic_insights.md) (in Thai): methods, interpretation and next steps
-- [Developer guide](docs/developer_guide.md): data, vehicle counts, the CV pipeline, annotation, baseline results and repo layout
-- Component docs (in Thai): [external data](docs/external_data.md) · [data engineering](docs/data_engineering.md) · [computer vision](docs/computer_vision.md) · [annotation and evaluation](docs/annotation_evaluation.md)
+## License
+
+The site's code in [`web/`](web) is under the [MIT License](web/LICENSE). The figures in `web/src/data`, the pictures and the map data are not part of that; they stay with the group or their sources. The rest of the repo is the group's work, and its authors keep their rights.

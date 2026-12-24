@@ -292,11 +292,11 @@ export class City {
       this.tried = { mean, quick: this.quick, detail: this.detail };
       this.calm = -24;
       if (this.quick > this.sharp * 0.6) this.quick = Math.max(this.sharp * 0.6, this.quick * 0.8);
-      else this.detail = Math.max(0.35, this.detail * 0.75);
+      else this.detail = Math.max(0.6, this.detail * 0.8);
     } else if (mean < 18 && ++this.calm > 12) {
       // Fast for a long time: give back what was taken, last things first.
       this.calm = 0;
-      if (this.detail < 1) this.detail = Math.min(1, this.detail / 0.75);
+      if (this.detail < 1) this.detail = Math.min(1, this.detail / 0.8);
       else this.quick = Math.min(this.sharp, 1.4, this.quick / 0.8);
     }
   }
