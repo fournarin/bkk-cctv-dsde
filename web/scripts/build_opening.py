@@ -26,6 +26,11 @@ STEPS = list(range(6 * 60 + 10, 20 * 60 + 41, 30))  # 06:10 to 20:40
 COLUMNS, SHEET_ROWS = 10, 10
 
 
+def broken_paths() -> pd.Series:
+    quality = pd.read_csv(ROOT / "data/processed/image_quality.csv.gz")
+    return quality.loc[quality[["is_blank", "is_corrupted", "is_garbled"]].any(axis=1), "image_path"]
+
+
 def camera_hours() -> pd.DataFrame:
     frames = pd.read_csv(
         ROOT / "data/processed/yolo26s_finetuned_gpu/image_cv.csv.gz",
@@ -38,7 +43,7 @@ def camera_hours() -> pd.DataFrame:
     before = frames.groupby("camera_id")[["bytes", "blur_score"]].shift()
     stuck = frames["bytes"].eq(before["bytes"]) & frames["blur_score"].eq(before["blur_score"])
     print("repeated frames left out:", int(stuck.sum()))
-    frames = frames.loc[frames["processing_status"].eq("done") & ~stuck]
+    frames = frames.loc[frames["processing_status"].eq("done") & ~stuck & ~frames["image_path"].isin(broken_paths())]
     frames = frames.assign(time=frames["captured_at"].dt.floor("h"))
     hours = frames.groupby(["camera_id", "time"])["n_vehicle"].agg(["mean", "size"]).reset_index()
     hours = hours.loc[hours["size"].ge(3)]
@@ -67,9 +72,7 @@ def same_way(weekdays: pd.DataFrame) -> pd.Series:
 
 
 def broken_frames() -> set[str]:
-    quality = pd.read_csv(ROOT / "data/processed/image_quality.csv.gz")
-    bad = quality[["is_blank", "is_corrupted", "is_garbled"]].any(axis=1)
-    parts = quality.loc[bad, "image_path"].str.extract(r"^(\d+)/.*_(\d{8}_\d{6})\.jpg$")
+    parts = broken_paths().str.extract(r"^(\d+)/.*_(\d{8}_\d{6})\.jpg$")
     return set(parts[0] + "/" + parts[1])
 
 

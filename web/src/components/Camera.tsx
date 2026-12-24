@@ -2,25 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { roam } from "./Choice";
 import type { Copy, Lang } from "@/lib/copy";
 import { cameras, day, hourSpan } from "@/lib/day";
-import { type Ask, type Cell, dayOf, errorAt, FREE, near, oddAt, odds, ownOf, kindOf, reading, save, type Span, table, trust, windows, WORK } from "@/lib/week";
+import { type Ask, type Cell, dayOf, errorAt, FREE, near, oddAt, odds, ownOf, kindOf, reading, save, copyLink, type Span, table, trust, windows, WORK } from "@/lib/week";
 import { Icon } from "./Icon";
 import { Week } from "./Week";
 import { Windows } from "./Windows";
 
+const sheet = (index: number) => `week/${cameras[index].id}.webp`;
 /** One square of a camera's own sheet: seven days down, fifteen hours across. */
 export const evidence = (cell: Cell) => ({
-  backgroundImage: `url(week/${cameras[cell.index].id}.webp)`,
+  backgroundImage: `url(${sheet(cell.index)})`,
   backgroundSize: `${day.hours.length * 100}% 700%`,
   backgroundPosition: `${((cell.hour - day.hours[0]) / (day.hours.length - 1)) * 100}% ${(dayOf(cell) / 6) * 100}%`,
 });
 
 function Shot({ t, cell, area, onArea }: { t: Copy; cell: Cell; area: boolean; onArea: () => void }) {
   const outline = ownOf(cell.index).area;
-  const seen = reading(cell).seen !== null;
+  const [lost, setLost] = useState(false);
+  const has = reading(cell).seen !== null;
+  const seen = has && !lost;
   return (
     <figure>
       <div className="shot" style={seen ? evidence(cell) : undefined}>
-        {seen ? <span className="sr">{t.pictureOf(t.fullDays[dayOf(cell)], hourSpan(cell.hour))}</span> : <p>{t.noPictures}</p>}
+        {/* Only listens for a sheet that cannot be loaded; the tile itself is drawn as a background. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {seen && <img src={sheet(cell.index)} alt="" hidden onError={() => setLost(true)} />}
+        {seen ? <span className="sr">{t.pictureOf(t.fullDays[dayOf(cell)], hourSpan(cell.hour))}</span> : <p>{has ? t.noPicture : t.noPictures}</p>}
         {area && seen && outline.length > 2 && (
           <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
             <path className="outside" fillRule="evenodd" d={`M0 0H1V1H0Z M${outline.map((p) => p.join(" ")).join("L")}Z`} />
@@ -76,7 +82,10 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
   const [span, setSpan] = useState<Span | null>(null);
   const [copied, setCopied] = useState(false);
   const [peek, setPeek] = useState<{ index: number; day: number; hour: number } | null>(null);
-  useEffect(() => box.current?.focus({ preventScroll: true }), [index]);
+  useEffect(() => {
+    // The tour keeps the focus on its own buttons.
+    if (!box.current?.closest(".touring")) box.current?.focus({ preventScroll: true });
+  }, [index]);
   useEffect(() => {
     if (!copied) return;
     const wait = setTimeout(() => setCopied(false), 2000);
@@ -106,7 +115,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
           <h2>{versus !== null ? t.twoPlaces : camera[lang]}</h2>
           <p>{versus !== null ? t.dates : [own.road?.[lang === "th" ? 0 : 1], own.road?.[2] && t.lanes(own.road[2]), t.cameraNo(camera.id)].filter(Boolean).join(" · ")}</p>
         </div>
-        <button className="round" onClick={() => navigator.clipboard?.writeText(link()).then(() => setCopied(true), () => {})} aria-label={t.copyLink} title={t.copyLink}><Icon name={copied ? "check" : "link"} /></button>
+        <button className="round" onClick={() => copyLink(link(), t.copyLink, () => setCopied(true))} aria-label={t.copyLink} title={t.copyLink}><Icon name={copied ? "check" : "link"} /></button>
         <button className="round desk" onClick={() => print()} aria-label={t.print} title={t.print}><Icon name="print" /></button>
         <button className="round" onClick={() => save(`bangkok-camera-${camera.id}.csv`, table(versus === null ? [index] : [index, versus]))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
       </header>

@@ -131,6 +131,12 @@ export function table(indexes: number[]) {
   return "\ufeff" + rows.join("\n");
 }
 
+/** Copies a link, or shows it to be copied by hand where the clipboard is closed. */
+export function copyLink(link: string, title: string, done: () => void) {
+  const copied = navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject();
+  copied.then(done, () => prompt(title, link));
+}
+
 export function save(name: string, text: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));

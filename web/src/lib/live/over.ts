@@ -39,7 +39,7 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
         continue;
       }
       const chosen = picked.includes(i);
-      const bubble = near && !chosen && at.x > view.clear.left + 76 && at.y < height - (phone ? 0 : 190) && at.away < BUBBLE * 1.7 && free(at.x, at.y - 46, 96, 88);
+      const bubble = near && !chosen && at.x > view.clear.left + 76 && at.y < height - (phone ? 0 : 190) && (at.y > 160 || at.x < width - 170) && at.away < BUBBLE * 1.7 && free(at.x, at.y - 46, 96, 88);
       if (!bubble) taken.push([at.x, at.y, 16, 16]);
       dot.classList.toggle("bubble", bubble);
       // A name near a side is written towards the middle, clear of the panel and of the buttons.

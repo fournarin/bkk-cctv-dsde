@@ -68,11 +68,12 @@ export function List({ t, lang, lens, minute, order, kind, shown, picking, excep
     const key = (e: KeyboardEvent) => {
       if (e.key !== "/" || box.current?.closest("[inert]") || e.target instanceof HTMLInputElement) return;
       e.preventDefault();
-      box.current?.focus();
+      onOpen(true);
+      requestAnimationFrame(() => box.current?.focus());
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, []);
+  }, [onOpen]);
 
   return (
     <section className={open ? "panel list open" : "panel list"} aria-label={t.name} inert={!shown} data-shown={shown}>

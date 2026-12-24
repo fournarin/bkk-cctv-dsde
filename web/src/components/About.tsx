@@ -4,9 +4,24 @@ import { Icon } from "./Icon";
 
 export function About({ t, onClose }: { t: Copy; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => box.current?.showModal(), []);
+  useEffect(() => {
+    const page = box.current!;
+    page.showModal();
+    // Back closes these notes, not the page behind them.
+    try {
+      if (!history.state?.notes) history.pushState({ ...history.state, notes: true }, "", location.href);
+    } catch {
+      return;
+    }
+    const leave = () => page.close();
+    addEventListener("popstate", leave);
+    return () => removeEventListener("popstate", leave);
+  }, []);
   return (
-    <dialog ref={box} className="about" aria-labelledby="about-title" onClose={onClose} onClick={(e) => e.target === box.current && box.current.close()}>
+    <dialog ref={box} className="about" aria-labelledby="about-title" onClose={() => {
+      if (history.state?.notes) history.back();
+      onClose();
+    }} onClick={(e) => e.target === box.current && box.current.close()}>
       <div>
         <header>
           <h2 id="about-title">{t.about}</h2>

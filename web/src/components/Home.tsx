@@ -10,7 +10,7 @@ import { hands } from "@/lib/live/hands";
 import { along, over, type Ground } from "@/lib/live/over";
 import { ground, type Named } from "@/lib/live/pack";
 import { HOME, type Pose } from "@/lib/live/view";
-import { type Ask, type Cell, DARK, hourOf, kindOf, save, table } from "@/lib/week";
+import { type Ask, type Cell, DARK, hourOf, kindOf, copyLink, save, table } from "@/lib/week";
 import { About } from "./About";
 import { against, figure, picture } from "@/lib/show";
 import { Camera } from "./Camera";
@@ -39,7 +39,7 @@ const routeLink = (line: Ground[]) => {
 };
 const nowrap = (text: string) => text.replace(/(\d) (จุด|จาก|เท่า)/g, "$1\u00a0$2").replace(/จาก (\d)/g, "จาก\u00a0$1");
 
-/** Keeps the divider where the headings on both sides still fit. */
+/** Where the divider starts beside a panel, so that the headings on both sides fit. */
 const within = (cut: number) => {
   const room = Math.min(0.42, (innerWidth < 760 ? 120 : 210) / innerWidth);
   return clamp(cut, room, 1 - room);
@@ -60,7 +60,7 @@ export function Home() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const city = useRef<City | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "none">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "none" | "lost">("loading");
   const [names, setNames] = useState<City["names"]>({ stations: [], roads: [] });
   const [minutes, setMinutes] = useState<[number, number]>([EVENING, EVENING]);
   const [kind, setKind] = useState<When>("work");
@@ -83,6 +83,8 @@ export function Home() {
   const [about, setAbout] = useState(false);
   const [stop, setStop] = useState<number | null>(null);
   const [tip, setTip] = useState(true);
+  /** The panel on the left put away, for a clear view of the city. */
+  const [folded, setFolded] = useState(false);
   /** True until the opening flight ends or the visitor does something first. */
   const opening = useRef(true);
   /** Where the visitor was before a comparison or the tour. */
@@ -173,7 +175,7 @@ export function Home() {
         map.open(map.still ? 0 : 4);
         if (map.still) return;
         // The city stands up while the day runs from dawn to the evening rush.
-        map.view.fly(home, 6);
+        if (opening.current) map.view.fly(home, 6);
         const start = performance.now();
         const run = () => {
           if (gone || !opening.current) return;
@@ -184,7 +186,7 @@ export function Home() {
         };
         run();
       },
-      () => !gone && setState("none"),
+      () => !gone && setState("lost"),
     );
     return () => {
       gone = true;
@@ -212,12 +214,17 @@ export function Home() {
   useEffect(() => {
     const map = city.current;
     if (!map) return;
-    const narrow = innerWidth < 760;
-    const taken = panel === "with-camera" ? (narrow ? 0 : 480) : panel && innerWidth >= 1000 ? 340 : 0;
-    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * (stop === null ? 0.68 : 0.54) : 130 };
+    const fit = () => {
+      const narrow = innerWidth < 760;
+      const taken = folded ? 0 : panel === "with-camera" ? (narrow ? 0 : 480) : panel && innerWidth >= 1000 ? 340 : 0;
+      map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * (stop === null ? 0.68 : 0.54) : 130 };
+      map.touch();
+    };
+    fit();
+    addEventListener("resize", fit);
     map.focus = picked === null || versus !== null ? null : { x: spots[picked][0], z: spots[picked][1] };
-    map.touch();
-  }, [panel, picked, versus, stop, state]);
+    return () => removeEventListener("resize", fit);
+  }, [panel, picked, versus, stop, folded, state]);
 
   const fly = useCallback((to: Partial<Pose>, seconds = 2.2) => {
     const map = city.current;
@@ -230,8 +237,9 @@ export function Home() {
     setTip(false);
     settle();
     setStop(null);
+    setFolded(false);
     // Leaves room for the card beside a split map.
-    if (innerWidth >= 760) setCut((innerWidth + 480) / 2 / innerWidth);
+    if (innerWidth >= 760) setCut(within((innerWidth + 480) / 2 / innerWidth));
     if (choosing && picked !== null && index !== picked) {
       setVersus(index);
       setChoosing(false);
@@ -308,7 +316,8 @@ export function Home() {
       const other = indexOf(number("with") ?? -1);
       if (other >= 0 && other !== index) setVersus(other);
     };
-    open();
+    // Nothing in the address leaves alone what was opened while the city was loading.
+    if (location.hash) open();
     addEventListener("hashchange", open);
     return () => removeEventListener("hashchange", open);
   }, [state, settle]);
@@ -348,7 +357,9 @@ export function Home() {
     } catch {
       return;
     }
-    const leave = () => leaving.current();
+    const leave = () => {
+      if (!history.state?.tour) leaving.current();
+    };
     addEventListener("popstate", leave);
     return () => removeEventListener("popstate", leave);
   }, [touring]);
@@ -397,6 +408,7 @@ export function Home() {
     settle();
     setPlaying(false);
     setStop(n);
+    setFolded(false);
     setDrawing(false);
     setLine([]);
     close();
@@ -515,12 +527,15 @@ export function Home() {
   const peaks = useMemo(() => cameras.map((_, i) => peakHour(i, kind)), [kind]);
   const rightKind: When = compare === "days" ? "free" : kind;
   const leftKind: When = compare === "days" ? "work" : kind;
+  /** The divider goes all the way to both sides, or to the edge of the panel over the map. */
+  const slide = (to: number) => setCut(clamp(to, picked !== null && !folded && innerWidth >= 760 ? (innerWidth <= 1100 ? 452 : 496) / innerWidth : 0, 1));
   const count = (side: 0 | 1) => {
     const [m, k] = side ? [compare === "time" ? minutes[1] : minute, rightKind] : [minute, leftKind];
     const name = compare === "time" ? clock(m) : t.kinds[kindOf(k)];
     const n = busyCount(m, k);
     const day_ = compare === "time" ? `${typeof k === "number" ? t.fullDays[k] : t.kinds[k]} · ` : "";
-    return { name, busy: lens === "now" ? day_ + t.busy(n) : null, more: side && lens === "now" ? t.more(n - busyCount(minute, leftKind)) : null };
+    const seen = seenCount(m, k) > 0;
+    return { name, busy: lens !== "now" ? null : seen ? day_ + t.busy(n) : t.noHour, more: side && lens === "now" && seen && seenCount(minute, leftKind) ? t.more(n - busyCount(minute, leftKind)) : null };
   };
   const none = lens === "now" && seenCount(minute, kind) === 0;
   const title = none ? t.noHour : lens === "now" ? t.now(busyCount(minute, kind), seenCount(minute, kind)) : lens === "rush" ? t.rush : t.peak(peaks.filter((h) => h < 12).length, peaks.filter((h) => h >= 15).length);
@@ -547,7 +562,7 @@ export function Home() {
   ][stop];
 
   return (
-    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${inking ? "inking" : ""} ${lens === "rush" ? "no-hours" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""}`} data-state={state}>
+    <main className={`home ${panel} ${drawing ? "drawing" : ""} ${inking ? "inking" : ""} ${lens === "rush" ? "no-hours" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""} ${dated ? "" : "undated"} ${choosing ? "choosing" : ""} ${panel && folded ? "folded" : ""}`} data-state={state}>
       <Heat />
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={t.map} />
       <div ref={layer} className="over">
@@ -577,16 +592,16 @@ export function Home() {
       {compare ? (
         <>
           <h1 className="sr">{t.name}</h1>
-          <div className={`side left`} style={{ right: `${(1 - cut) * 100}%` }}><b>{count(0).name}</b><span>{count(0).busy}</span></div>
-          <div className={`side right`} style={{ left: `${cut * 100}%` }}><b>{count(1).name}</b><span>{count(1).busy}</span>{count(1).more && <span>{count(1).more}</span>}</div>
-          <div className="cut" style={{ left: `${cut * 100}%` }}>
+          <div className="side left" style={{ "--room": cut } as React.CSSProperties}><b>{count(0).name}</b><span>{count(0).busy}</span></div>
+          <div className="side right" style={{ left: `${cut * 100}%`, "--room": 1 - cut } as React.CSSProperties}><b>{count(1).name}</b><span>{count(1).busy}</span>{count(1).more && <span>{count(1).more}</span>}</div>
+          <div className="cut" style={{ left: `${cut * 100}%`, "--cut": `${cut * 100}vw` } as React.CSSProperties}>
             <button
-              role="slider" aria-label={t.cut} aria-valuenow={Math.round(cut * 100)} aria-valuemin={10} aria-valuemax={90}
+              role="slider" aria-label={t.cut} aria-valuenow={Math.round(cut * 100)} aria-valuemin={0} aria-valuemax={100}
               onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && setCut(within(e.clientX / innerWidth))}
+              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && slide(e.clientX / innerWidth)}
               onKeyDown={(e) => {
                 const by = { ArrowLeft: -0.04, ArrowRight: 0.04 }[e.key];
-                if (by) setCut((c) => within(c + by));
+                if (by) slide(cut + by);
               }}
             >
               <Icon name="drag" />
@@ -595,12 +610,18 @@ export function Home() {
         </>
       ) : panel !== "with-list" && <h1 className="sr">{t.name}</h1>}
 
+      {panel && (
+        <button className="round fold" aria-expanded={!folded} onClick={() => setFolded(!folded)} aria-label={folded ? t.unfold : t.fold} title={folded ? t.unfold : t.fold}>
+          <Icon name={folded ? "unfold" : "fold"} />
+        </button>
+      )}
       <List
         t={t} lang={lang} lens={lens} minute={minute} order={playing ? playedFrom : minute} kind={kind} shown={panel === "with-list"}
         except={choosing ? picked : null} picking={choosing && picked !== null ? cameras[picked][lang] : null} open={searching || choosing}
         onOpen={(on) => {
           if (!on && history.state?.sheet) history.back();
           setSearching(on);
+          if (on) setFolded(false);
           if (!on) setChoosing(false);
         }}
         onPick={(i) => { setSearching(false); pick(i); }} onCell={(i, d, h) => { setSearching(false); visit(i, d, h); }}
@@ -641,7 +662,7 @@ export function Home() {
               <p>{clock(minute)} {against(t, routeLine[hour - 6])}</p>
             </div>
             <button className="round" aria-label={t.copyLink} title={t.copyLink} onClick={() => {
-              navigator.clipboard?.writeText(address(`${routeLink(line)}&day=${kind}&hour=${hour}`)).then(() => setCopied(true), () => {});
+              copyLink(address(`${routeLink(line)}&day=${kind}&hour=${hour}`), t.copyLink, () => setCopied(true));
             }}><Icon name={copied ? "check" : "link"} /></button>
             <button className="round" onClick={() => save("bangkok-route.csv", table(route))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
           </header>
@@ -685,7 +706,7 @@ export function Home() {
         <button onClick={() => { settle(); close(); fly(overview()); }} aria-label={t.home} title={t.home}><Icon name="city" /></button>
       </div>
 
-      {state !== "ready" && <p className="hint" role="status">{state === "loading" ? t.loading : t.noMap}</p>}
+      {state !== "ready" && <p className="hint" role="status">{state === "loading" ? t.loading : state === "lost" ? t.noLoad : t.noMap}</p>}
       {state === "ready" && tip && !drawing && stop === null && <p className="hint fade"><span className="mouse">{t.tip}</span><span className="finger">{t.tipTouch}</span></p>}
 
       <Dock
@@ -710,6 +731,7 @@ export function Home() {
           setLine([]);
           setDrawn(false);
           setDrawing(!drawing);
+          setFolded(false);
           close();
           setCompare(null);
           if (!drawing) fly({ tilt: 62, far: Math.min(9000, Math.max(5000, city.current?.view.now.far ?? 9000)) }, 1.4);

@@ -20,7 +20,7 @@ export function choose(lang: Lang) {
     localStorage.setItem("lang", lang);
     const url = new URL(window.location.href);
     url.searchParams.set("lang", lang);
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   } catch {} // The page still switches where the address or storage is locked, such as inside a frame.
 }
 
