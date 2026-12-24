@@ -1,21 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Anuphan, Bai_Jamjuree } from "next/font/google";
+import { Chonburi, Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 
-const display = Bai_Jamjuree({
+const display = Chonburi({
   variable: "--display",
   subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
+  weight: "400",
   display: "swap",
 });
-const text = Anuphan({ variable: "--text", subsets: ["thai", "latin"], display: "swap" });
+const text = Noto_Sans_Thai({ variable: "--text", subsets: ["thai", "latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "กรุงเทพฯ 99 กล้อง · Bangkok, 99 cameras",
   description:
-    "Bangkok has two rush hours. Most roads only get one. One day of the city through 99 real traffic cameras.",
+    "Bangkok has two rush hours. Most spots lean to one. One day of the city, measured by 99 traffic cameras.",
 };
-export const viewport: Viewport = { themeColor: "#07080b" };
+export const viewport: Viewport = { themeColor: "#2a100b" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -49,14 +49,6 @@ export function busyAt(camera: Camera, t: number): number | null {
 /** The day shows a camera as busy from 10% above its own average. */
 export const isBusy = (camera: Camera, t: number) => (busyAt(camera, t) ?? 0) >= 1.1;
 
-export function groupCurve(group: Group) {
-  const members = day.cameras.filter((c) => c.group === group);
-  return day.hours.map((_, h) => {
-    const seen = members.filter((c) => c.hours[h] !== null);
-    return seen.reduce((sum, c) => sum + c.hours[h]! / c.mean, 0) / seen.length;
-  });
-}
-
 export const clock = (t: number) =>
   `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 

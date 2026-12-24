@@ -1,80 +1,52 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { busyAt, clock, day, FIRST, isBusy, LAST, wall, type Group } from "@/lib/day";
-import { copy, type Lang } from "@/lib/copy";
-import { layout, STACKED, type Layout } from "@/lib/layout";
-import { makePainter, type Painter } from "@/lib/painter";
-import { Sheets } from "@/lib/sheets";
-import { CameraCard } from "./CameraCard";
-import { DayLine } from "./DayLine";
+import { copy } from "@/lib/copy";
+import { airAt, between, minutes, sunAt, viewOf, type Shape } from "@/lib/city";
+import { columnsAt, fit, near, paint, type Column } from "@/lib/columns";
+import { choose, useLang } from "@/lib/lang";
+import { Pictures } from "@/lib/pictures";
+import { Spot } from "./Spot";
+import { Timeline } from "./Timeline";
 
-const START = 7 * 60 + 10;
-const AT_START = { "--at": (START - FIRST) / (LAST - FIRST) } as CSSProperties;
+const START = 6 * 60 + 50;
 const REST_AT_END = 2200;
-/** The day is told in about ten seconds: rest on both rushes, hurry through what lies between. */
-const RESTS: [number, number][] = [[7 * 60 + 45, 1500], [17 * 60 + 40, 3200]];
-const pace = (m: number) => {
-  if (m < 7 * 60 + 45) return 26;
-  if (m < 16 * 60 + 10) return 26 + 104 * smooth(7 * 60 + 45, 9 * 60, m) * (1 - smooth(14 * 60 + 30, 16 * 60 + 10, m)) + 22;
-  return 34;
-};
-const COLORS = { morning: [0.31, 0.55, 0.94], even: [0, 0, 0], evening: [0.88, 0.46, 0.11] };
-const TINT = new Float32Array(day.cameras.flatMap((c) => COLORS[c.group]));
+/** The day is told in about fifteen seconds: rest on both rushes, hurry through what lies between. */
+const RESTS: [number, number][] = [[7 * 60 + 40, 1800], [17 * 60 + 40, 3200]];
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const lightOf = (index: number | null) => (index === null ? 0 : smooth(0.72, 1.32, index));
+const pace = (m: number) => 26 + 84 * smooth(460, 560, m) * (1 - smooth(900, 1010, m));
+const file = (shape: Shape, i: number) => `/city/${shape}-${String(minutes[i]).padStart(4, "0")}.webp`;
 
-const stackedNow = () => window.matchMedia(STACKED).matches;
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const langStore = {
-  chosen: null as Lang | null,
-  listeners: new Set<() => void>(),
-  read(): Lang {
-    if (langStore.chosen) return langStore.chosen;
-    let asked = new URLSearchParams(window.location.search).get("lang");
-    try {
-      asked ??= localStorage.getItem("lang");
-    } catch {} // Storage can be blocked; Thai is the default then.
-    return asked === "en" ? "en" : "th";
-  },
-  write(lang: Lang) {
-    langStore.chosen = lang;
-    langStore.listeners.forEach((f) => f());
-    try {
-      localStorage.setItem("lang", lang);
-      const url = new URL(window.location.href);
-      url.searchParams.set("lang", lang);
-      window.history.replaceState(null, "", url);
-    } catch {} // The page still switches where the address or storage is locked, such as inside a frame.
-  },
-  subscribe(f: () => void) {
-    langStore.listeners.add(f);
-    return () => langStore.listeners.delete(f);
-  },
-};
+/** The camera pointed out at each rush: the tallest one of that group standing clear in the picture. */
+function example(columns: Column[], group: Group, width: number, height: number) {
+  const clear = columns.filter((k) => k.group === group && k.x > width * 0.12 && k.x < width * 0.6 && k.foot > height * 0.45 && k.foot < height * 0.72);
+  return clear.sort((a, b) => b.foot - b.top - (a.foot - a.top))[0];
+}
 
 export function Opening() {
-  const lang = useSyncExternalStore(langStore.subscribe, langStore.read, () => "th" as Lang);
+  const lang = useLang();
   const t = copy[lang];
   const stage = useRef<HTMLElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const field = useRef<HTMLDivElement>(null);
+  const ground = useRef<HTMLCanvasElement>(null);
+  const front = useRef<HTMLCanvasElement>(null);
   const minute = useRef(START);
+  const tag = useRef<HTMLButtonElement>(null);
+  const base = useRef<HTMLDivElement>(null);
+  const [shownOff, setShownOff] = useState(-1);
+  const columns = useRef<Column[]>([]);
   const focus = useRef(-1);
-  const [plan, setPlan] = useState<Layout | null>(null);
-  const planRef = useRef<Layout | null>(null);
+  const redraw = useRef(true);
+  const running = useRef(false);
   const [shown, setShown] = useState(START);
   const [playing, setPlaying] = useState(false);
-  const playingRef = useRef(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState(-1);
+  const [pin, setPin] = useState(false);
   const pinned = useRef(false);
-  const [sheets, setSheets] = useState<Sheets | null>(null);
-  const redraw = useRef(true);
-  const [waiting, setWaiting] = useState(true);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -82,66 +54,77 @@ export function Opening() {
 
   const play = useCallback((on: boolean) => {
     if (on && minute.current >= LAST) minute.current = FIRST;
-    playingRef.current = on;
+    running.current = on;
     setPlaying(on);
   }, []);
-
   const seek = useCallback((value: number) => {
     minute.current = value;
-    setShown(Math.floor(value / 10) * 10);
+    setShown(value);
     redraw.current = true;
   }, []);
+  const look = useCallback((slot: number, pin = false) => {
+    pinned.current = pin && slot >= 0;
+    focus.current = slot;
+    redraw.current = true;
+    setOpen(slot);
+    setPin(pinned.current);
+    if (pinned.current) play(false);
+  }, [play]);
 
   useEffect(() => {
-    const box = field.current!;
-    const measure = () => {
-      const next = layout(box.clientWidth, box.clientHeight);
-      planRef.current = next;
-      setPlan(next);
-      redraw.current = true;
-    };
-    const watch = new ResizeObserver(measure);
-    watch.observe(box);
-    measure();
-    return () => watch.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const surface = canvas.current!;
     const root = stage.current!;
+    const back = ground.current!.getContext("2d", { alpha: false })!;
+    const over = front.current!.getContext("2d")!;
+    const pictures = new Pictures();
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const loader = new Sheets(planRef.current!.cell * ratio < 100);
-    const painter: Painter = makePainter(surface, loader);
-    setSheets(loader);
-    const light = new Float32Array(day.cameras.length);
-    const appeared = new Float32Array(day.cameras.length);
-    const still = reduced();
+    let shape: Shape = "wide";
+    let frame = fit(shape, 1, 1);
     let born = 0;
     let last = 0;
     let rest = 0;
-    const rested = new Set<number>();
+    let floor = 0;
+    let picked = "";
+    let star = -1;
     let request = 0;
-    loader.onload = () => (redraw.current = true);
-    if (!still) play(true);
+    const rested = new Set<number>();
+    pictures.onload = () => (redraw.current = true);
 
-    const frame = (now: number) => {
-      request = requestAnimationFrame(frame);
-      const p = planRef.current;
-      if (!p) return;
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = root;
+      shape = width / height < 0.95 ? "tall" : "wide";
+      frame = fit(shape, width, height);
+      for (const canvas of [ground.current!, front.current!]) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+      }
+      floor = height - base.current!.clientHeight + parseFloat(getComputedStyle(base.current!).paddingTop);
+      picked = "";
+      redraw.current = true;
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(root);
+    measure();
+
+    const tick = (now: number) => {
+      request = requestAnimationFrame(tick);
       const passed = Math.min(120, now - (last || now));
       last = now;
-      const place = (m: number) => Math.min(day.steps.length - 1, Math.max(0, (m - FIRST) / 30));
-      let step = Math.floor(place(minute.current));
-      loader.want(step);
-      if (!loader.get(step)) return;
+      const [a, b, mix] = between(minute.current);
+      for (const i of [a, b, b + 1, b + 2]) if (i < minutes.length) void pictures.load(file(shape, i));
+      const first = pictures.get(file(shape, a));
+      const second = pictures.get(file(shape, b));
+      if (!first) return;
       if (!born) {
         born = now;
-        setWaiting(false);
+        root.dataset.ready = "";
+        if (still) seek(17 * 60 + 40);
+        else play(true);
       }
 
-      const ready = step + 1 >= day.steps.length || loader.get(step + 1);
-      if (playingRef.current && ready && now - born > 900) {
-        if (minute.current >= LAST) {
+      if (running.current && second && now - born > 1500) {
+        const at = minute.current;
+        if (at >= LAST) {
           rest += passed;
           if (rest > REST_AT_END) {
             rest = 0;
@@ -149,92 +132,97 @@ export function Opening() {
             minute.current = FIRST;
           }
         } else {
-          const stop = RESTS.find(([at]) => !rested.has(at) && minute.current >= at && minute.current < at + 12);
+          const stop = RESTS.find(([m]) => !rested.has(m) && at >= m && at < m + 12);
           if (stop && rest < stop[1]) rest += passed;
           else {
             if (stop) rested.add(stop[0]);
             rest = 0;
-            minute.current = Math.min(LAST, minute.current + (passed / 1000) * pace(minute.current));
+            minute.current = Math.min(LAST, at + (passed / 1000) * pace(at));
           }
         }
         setShown(Math.floor(minute.current / 10) * 10);
         redraw.current = true;
       }
-      const arriving = now - born < 1700;
-      if (!redraw.current && !arriving) return;
+      const growing = !still && now - born < 2400;
+      if (!redraw.current && !growing) return;
       redraw.current = false;
 
       const m = minute.current;
-      step = Math.floor(place(m));
-      root.style.setProperty("--at", String((m - FIRST) / (LAST - FIRST)));
-      const width = field.current!.clientWidth;
-      for (const r of p.rects) {
-        light[r.slot] = lightOf(busyAt(day.cameras[r.slot], m));
-        const wait = (r.x / width) * 700 + ((r.slot * 37) % 100) * 2.4;
-        appeared[r.slot] = still ? 1 : smooth(0, 620, now - born - wait);
+      const [w, h] = viewOf(shape).size.map((v) => v * frame.scale);
+      back.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const air = airAt(m);
+      back.globalAlpha = 1;
+      back.fillStyle = `rgb(${air.map(Math.round).join(" ")})`;
+      back.fillRect(0, 0, frame.width, frame.height);
+      back.drawImage(first, frame.left, frame.top, w, h);
+      if (second && mix > 0) {
+        back.globalAlpha = mix;
+        back.drawImage(second, frame.left, frame.top, w, h);
       }
-      const outer = root.getBoundingClientRect();
-      const inner = field.current!.getBoundingClientRect();
-      painter.draw({
-        rects: p.rects,
-        offset: [inner.left - outer.left, inner.top - outer.top],
-        size: [outer.width, outer.height],
-        ratio,
-        light,
-        tint: TINT,
-        shown: appeared,
-        from: step,
-        to: Math.min(step + 1, day.steps.length - 1),
-        mix: smooth(0.5, 1, place(m) - step),
-        focus: focus.current,
-      });
+      const grown = (slot: number) => {
+        if (still) return 1;
+        const wait = 300 + ((slot * 37) % 99) * 9;
+        return smooth(0, 1000, now - born - wait);
+      };
+      columns.current = columnsAt(shape, frame, m, grown);
+      over.setTransform(ratio, 0, 0, ratio, 0, 0);
+      over.clearRect(0, 0, frame.width, frame.height);
+      paint(over, columns.current, m, focus.current);
+
+      // Columns sink away before they reach the words at the bottom.
+      const sink = over.createLinearGradient(0, floor - 44, 0, floor + 6);
+      sink.addColorStop(0, "rgb(0 0 0 / 0)");
+      sink.addColorStop(1, "#000");
+      over.globalCompositeOperation = "destination-out";
+      over.fillStyle = sink;
+      over.fillRect(0, floor - 44, frame.width, frame.height);
+      over.globalCompositeOperation = "source-over";
+
+      const rush = Math.abs(m - RESTS[0][0]) < 26 ? "morning" : Math.abs(m - RESTS[1][0]) < 50 ? "evening" : "";
+      if (rush !== picked && (!rush || now - born > 2400 || still)) {
+        picked = rush;
+        const then = columnsAt(shape, frame, RESTS[rush === "morning" ? 0 : 1][0], () => 1);
+        star = rush ? (example(then, rush as Group, frame.width, frame.height)?.slot ?? -1) : -1;
+        setShownOff(star);
+      }
+      const k = columns.current.find((c) => c.slot === star);
+      if (k && tag.current) {
+        const label = tag.current.firstElementChild as HTMLElement;
+        tag.current.style.translate = `${k.x}px ${k.top}px`;
+        label.style.translate = `${Math.min(0, frame.width - 12 - (k.x - 22 + label.offsetWidth))}px`;
+      }
+
+      const [up, side] = sunAt(m);
+      root.style.setProperty("--sun-x", `${50 + side * 52}%`);
+      // Around 18:10 the sky is neither light nor dark, so it is deepened behind the words.
+      const dusk = smooth(1060, 1070, m) * (1 - smooth(1125, 1170, m));
+      root.style.setProperty("--dusk", String(dusk));
+      root.style.setProperty("--sun", String(smooth(-6, 4, up) * (1 - smooth(20, 60, up) * 0.75) * (1 - dusk * 0.7)));
+      root.style.setProperty("--air", `rgb(${air.map(Math.round).join(" ")})`);
+      root.dataset.sky = m < 1064 && air[0] * 0.3 + air[1] * 0.59 + air[2] * 0.11 > 112 ? "light" : "dark";
+      root.style.setProperty("--at", String((m - FIRST) / (LAST - FIRST)));
     };
-    request = requestAnimationFrame(frame);
+    request = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(request);
-      painter.dispose();
-    };
-  }, [play]);
-
-  const look = useCallback((slot: number | null, pin = false) => {
-    pinned.current = pin && slot !== null;
-    focus.current = slot ?? -1;
-    redraw.current = true;
-    setOpen(slot);
-  }, []);
-
-  // A pinned card closes on a press elsewhere, or when the wall has scrolled away.
-  useEffect(() => {
-    if (open === null) return;
-    const press = (e: PointerEvent) => {
-      const on = e.target as Element;
-      if (!on.closest(".card, .tile, .dayline")) look(null);
-    };
-    const watch = new IntersectionObserver(([e]) => !e.isIntersecting && look(null));
-    watch.observe(field.current!);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && look(null);
-    document.addEventListener("pointerdown", press);
-    document.addEventListener("keydown", key);
-    return () => {
       watch.disconnect();
-      document.removeEventListener("pointerdown", press);
-      document.removeEventListener("keydown", key);
     };
+  }, [play, seek]);
+
+  useEffect(() => {
+    redraw.current = true; // The label has just been put on the page and has no place yet.
+  }, [shownOff, open]);
+
+  useEffect(() => {
+    if (open < 0) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && look(-1);
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
   }, [open, look]);
 
-  const move = (event: React.KeyboardEvent) => {
-    const way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key];
-    const slot = Number((event.target as HTMLElement).dataset.slot ?? -1);
-    const here = plan?.rects.find((r) => r.slot === slot);
-    if (!way || !here || !plan) return;
-    event.preventDefault();
-    const next = plan.rects
-      .filter((r) => (r.x - here.x) * way[0] + (r.y - here.y) * way[1] > 1)
-      .sort((a, b) => {
-        const far = (r: typeof a) => Math.abs(r.x - here.x) * (way[0] ? 1 : 3) + Math.abs(r.y - here.y) * (way[1] ? 1 : 3);
-        return far(a) - far(b);
-      })[0];
-    if (next) field.current!.querySelector<HTMLElement>(`[data-slot="${next.slot}"]`)?.focus();
+  const under = (e: React.PointerEvent | React.MouseEvent, reach: number) => {
+    const box = front.current!.getBoundingClientRect();
+    return near(columns.current, e.clientX - box.left, e.clientY - box.top, reach);
   };
 
   const busy = useMemo(
@@ -244,86 +232,87 @@ export function Opening() {
       ) as Record<Group, number>,
     [shown],
   );
-  const first = plan?.rects[0]?.slot;
-  const rect = plan?.rects.find((r) => r.slot === open);
-  // On small screens the card rides on the timeline, so the two never cover each other.
-  const stacked = plan !== null && stackedNow();
-  const card = rect && open !== null && sheets && (
-    <CameraCard camera={day.cameras[open]} slot={open} rect={rect} field={field} stacked={stacked} minute={shown} sheets={sheets} lang={lang} onClose={() => look(null)} />
+  const names = useMemo(
+    () => day.cameras.map((c, slot) => ({ slot, name: c[lang] })).sort((a, b) => a.name.localeCompare(b.name, lang)),
+    [lang],
   );
 
   return (
     <>
-      <section ref={stage} className="stage" style={AT_START}>
-        <canvas ref={canvas} className="paint" aria-hidden />
+      <section ref={stage} className="stage" data-sky="light">
+        <canvas ref={ground} className="ground" aria-hidden />
+        <div className="sky" aria-hidden />
+        <div className="title">
+        <h1>
+          {t.title.map(([a, b]) => (
+            <span key={a}>
+              <span>{a}</span>
+              <span>{b}</span>
+            </span>
+          ))}
+        </h1>
+        <p><span>{t.read[0]}</span> <span>{t.read[1]}</span></p>
+        </div>
+        <canvas
+          ref={front}
+          className="front"
+          role="img"
+          aria-label={t.wall}
+          onPointerMove={(e) => {
+            if (e.pointerType !== "mouse" || pinned.current) return;
+            const slot = under(e, 9);
+            e.currentTarget.style.cursor = slot >= 0 ? "pointer" : "";
+            if (slot !== focus.current) look(slot);
+          }}
+          onPointerLeave={() => !pinned.current && look(-1)}
+          onClick={(e) => {
+            const slot = under(e, 20);
+            look(slot === focus.current && pinned.current ? -1 : slot, true);
+          }}
+        />
         <header className="top">
           <p className="name">
-            {t.name} <span>{t.author}</span>
+            <b>{t.name}</b> <span>{t.by} {t.author}</span>
           </p>
           <nav>
-            <a href="https://github.com/fournarin/bkk-cctv-dsde">{t.code}</a>
-            <button type="button" onClick={() => langStore.write(lang === "th" ? "en" : "th")} lang={lang === "th" ? "en" : "th"}>
+            <label className="find">
+              <span>{open >= 0 && pin ? day.cameras[open][lang] : t.find}</span>
+              <svg viewBox="0 0 20 20" aria-hidden><path d="m5 8 5 5 5-5" /></svg>
+              <select value={open} onChange={(e) => look(Number(e.target.value), true)} aria-label={t.find}>
+                <option value={-1}>{t.find}</option>
+                {names.map((n) => (
+                  <option key={n.slot} value={n.slot}>{n.name}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => choose(lang === "th" ? "en" : "th")} lang={lang === "th" ? "en" : "th"}>
               {t.other}
             </button>
           </nav>
         </header>
-
-        <div className="head">
-          <div>
-            <h1>
-              <span>{t.title[0]}</span> <span>{t.title[1]}</span>
-            </h1>
-            <p className="read">
-              {t.read} <span>{t.hint}</span>
-            </p>
-          </div>
+        {open < 0 && shownOff >= 0 && (
+          <button ref={tag} type="button" className="tag" onClick={() => look(shownOff, true)}>
+            <span>
+              <b>{day.cameras[shownOff][lang]}</b> {t.more(Math.round(((busyAt(day.cameras[shownOff], shown) ?? 1) - 1) * 100))}
+            </span>
+          </button>
+        )}
+        {open >= 0 && <Spot slot={open} minute={shown} lang={lang} column={() => columns.current.find((k) => k.slot === open)} onClose={pin ? () => look(-1) : undefined} />}
+        <div ref={base} className="base">
           <div className="now">
-            <p className="clock">{clock(shown)}</p>
+            <p className="clock" aria-label={clock(shown)}>{[...clock(shown)].map((c, i) => <i key={i} aria-hidden>{c}</i>)}</p>
             <p className="date">{t.date}</p>
-            <p className="busy">{t.busy}</p>
           </div>
+          <div className="key">
+            <p className="read">{t.tall}</p>
+            {(["morning", "even", "evening"] as const).map((g) => (
+              <p key={g} className={g}>
+                <b>{t.groups[g]}</b> <span>{t.cameras(busy[g], day.counts[g])}</span>
+              </p>
+            ))}
+          </div>
+          <Timeline lang={lang} minute={shown} playing={playing} onPlay={play} onSeek={seek} />
         </div>
-
-        <div
-          ref={field}
-          className={waiting ? "field waiting" : "field"}
-          role="group"
-          aria-label={t.wall}
-          onKeyDown={move}
-          onPointerLeave={(e) => e.pointerType === "mouse" && !pinned.current && look(null)}
-          onBlur={(e) => e.relatedTarget && !e.relatedTarget.closest(".field, .dayline") && look(null)}
-          style={stacked ? { height: plan!.height } : undefined}
-        >
-          {plan?.blocks.map((b) => (
-            <div key={b.group} className={`label ${b.group}`} style={{ left: b.x, top: b.y, width: b.w }}>
-              <span className="what">{t.groups[b.group]}</span>
-              <span className="count">
-                <b>{busy[b.group]}</b> {t.cameras(day.counts[b.group])}
-              </span>
-            </div>
-          ))}
-          {plan?.rects.map((r) => (
-            <button
-              key={r.slot}
-              type="button"
-              className="tile"
-              data-slot={r.slot}
-              data-open={r.slot === open || undefined}
-              data-stuck={(!waiting && busyAt(day.cameras[r.slot], shown) === null) || undefined}
-              tabIndex={r.slot === (open ?? first) ? 0 : -1}
-              aria-label={day.cameras[r.slot][lang]}
-              style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-              onPointerEnter={(e) => e.pointerType === "mouse" && !pinned.current && look(r.slot)}
-              onFocus={(e) => e.currentTarget.matches(":focus-visible") && look(r.slot, true)}
-              onClick={() => (pinned.current && open === r.slot ? look(null) : look(r.slot, true))}
-            />
-          ))}
-          {!stacked && card}
-        </div>
-
-        <DayLine lang={lang} minute={shown} playing={playing} onPlay={play} onSeek={seek}>
-          {stacked && card}
-        </DayLine>
       </section>
 
       <footer className="under">
@@ -340,8 +329,10 @@ export function Opening() {
         <div className="credit">
           <p>{t.credit}</p>
           <p>{t.team}</p>
+          <p>{t.city}</p>
           <p>
-            {t.privacy} <a href="https://github.com/E3-Embed/bkk-cctv-dsde">{t.source}</a>
+            {t.privacy} <a href="https://github.com/E3-Embed/bkk-cctv-dsde">{t.source}</a>{" "}
+            <a href="https://github.com/fournarin/bkk-cctv-dsde">{t.code}</a>
           </p>
         </div>
       </footer>

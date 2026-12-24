@@ -110,7 +110,6 @@ def sheets(folder: Path, ids: list[int]) -> None:
                 late.append((camera, minute, round(taken - minute)))
             big.paste(tile, (slot % COLUMNS * 176, slot // COLUMNS * 144))
         big.save(out / f"{step:02d}.webp", quality=62, method=6)
-        big.resize((96 * COLUMNS, 79 * SHEET_ROWS), Image.LANCZOS).save(out / f"{step:02d}-s.webp", quality=60, method=6)
     print("frames more than 12 minutes from their step:", late)
 
 
