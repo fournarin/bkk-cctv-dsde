@@ -1,0 +1,111 @@
+import { day, type Group } from "./day";
+
+export type Lang = "th" | "en";
+
+const { counts, sensitivity, sameWay, theDay } = day;
+const total = day.cameras.length;
+const leaning = counts.morning + counts.evening;
+const strict = (sensitivity["1.20"].morning ?? 0) + (sensitivity["1.20"].evening ?? 0);
+
+export const copy = {
+  th: {
+    name: "กรุงเทพฯ 99 กล้อง",
+    author: "นรินธร ยางงาม",
+    title: ["กรุงเทพฯ มีชั่วโมงเร่งด่วนสองรอบ", "จุดส่วนใหญ่หนักไปทางรอบเดียว"],
+    read: "ภาพจริงจากกล้องจราจร 99 ตัว ยิ่งสว่าง แปลว่าตอนนั้นรถยิ่งมากกว่าค่าเฉลี่ยของจุดนั้น",
+    hint: "แตะภาพเพื่อดูแต่ละกล้อง",
+    date: "อังคาร 25 ส.ค. 2026",
+    busy: "รถเยอะ คือมากกว่าค่าเฉลี่ยตั้งแต่ 10%",
+    rush: { morning: "เร่งด่วนเช้า", evening: "เร่งด่วนเย็น" },
+    groups: { morning: "เช้าหนักกว่า", even: "พอๆ กัน", evening: "เย็นหนักกว่า" } as Record<Group, string>,
+    cameras: (n: number) => `จาก ${n} กล้อง รถเยอะตอนนี้`,
+    play: "เล่น",
+    pause: "หยุด",
+    time: "เวลาของวัน",
+    wall: "ภาพจากกล้อง 99 ตัว ใช้ปุ่มลูกศรเลื่อนดูทีละกล้อง",
+    curves: "จำนวนรถในภาพตลอดวัน เทียบกับค่าเฉลี่ยของแต่ละกล้อง",
+    average: "ค่าเฉลี่ย",
+    perFrame: "คันต่อภาพ",
+    above: (p: number) => `มากกว่าค่าเฉลี่ยของจุดนี้ ${p}%`,
+    below: (p: number) => `น้อยกว่าค่าเฉลี่ยของจุดนี้ ${p}%`,
+    same: "เท่ากับค่าเฉลี่ยของจุดนี้",
+    stuck: "กล้องค้าง ไม่มีภาพใหม่ในช่วงนี้",
+    close: "ปิด",
+    other: "English",
+    code: "GitHub",
+    notes: [
+      {
+        figure: `${leaning}`,
+        of: `จาก ${total} กล้อง`,
+        title: "มีรอบหนึ่งหนักกว่าอีกรอบชัดเจน",
+        body: `เทียบรถในภาพช่วง 07:00–08:59 น. กับ 16:00–18:59 น. ของกล้องตัวเดียวกัน เฉลี่ยจาก ${sameWay.days} วันทำงาน ถ้าต่างกันอย่างน้อย 10% นับว่าหนักไปทางรอบนั้น เช้า ${counts.morning} เย็น ${counts.evening} ถ้าขยับเกณฑ์เป็น 20% ก็ยังได้ ${strict} กล้อง ภาพด้านบนเป็นวันอังคารวันเดียว วันนั้นมี ${theDay.differ} กล้องที่ผลไม่ตรงกับกลุ่ม แต่กลับข้างจริงๆ แค่ ${theDay.opposite} กล้อง และอีก ${theDay.missing} กล้องไม่มีภาพช่วงเย็น`,
+      },
+      {
+        figure: `${sameWay.cameras}`,
+        of: `จาก ${total} กล้อง`,
+        title: "หนักไปทางรอบเดิมทุกวันที่ตรวจได้",
+        body: `${sameWay.days} วันทำงานที่มีภาพครบทั้งเช้าและเย็น กล้องกลุ่มนี้หนักไปทางรอบเดิมทุกวัน ถ้าเป็นแค่เรื่องบังเอิญจะมีราว ${sameWay.chance} กล้องเท่านั้น ทั้งหน้านี้ไม่ได้ใช้วันพฤหัสฯ เพราะแทบไม่มีภาพช่วงเช้า`,
+      },
+      {
+        figure: "1.69",
+        of: "คันต่อภาพ",
+        title: "ที่โมเดลนับขาดไปโดยเฉลี่ย",
+        body: "วัดจากภาพทดสอบ 98 ภาพ แต่ละภาพคลาดเคลื่อนเฉลี่ย 2.51 คัน และยังไม่ได้แยกวัดกลางวันกับกลางคืน ภาพนิ่งบอกได้ว่ามีรถอยู่ในภาพกี่คัน แต่บอกความเร็วหรือจำนวนรถที่วิ่งผ่านไม่ได้ เราจึงเทียบแต่ละกล้องกับตัวเองเท่านั้น",
+      },
+    ],
+    credit: "เว็บนี้เป็นเวอร์ชันของนรินธร ยางงาม ต่อยอดจากข้อมูลและผลวิเคราะห์ของกลุ่ม e3bandonkhumueangv2 วิชา DSDE จุฬาฯ",
+    team: "สมาชิกกลุ่ม: นรินธร ยางงาม, รชาทัช บุญพัฒน์, กษิดิศ ประจงการ, ฐากูร นันตสุวรรณ, อธิปัตย์ สาระมาศ, ปุณยวีร์ พัฒนประดิษฐ์",
+    source: "งานต้นฉบับของกลุ่ม",
+    privacy: "ภาพถูกย่อเหลือครึ่งหนึ่งของต้นฉบับ เพื่อไม่ให้อ่านป้ายทะเบียนหรือจำหน้าคนได้",
+  },
+  en: {
+    name: "Bangkok, 99 cameras",
+    author: "Narinthon Yangngam",
+    title: ["Bangkok has two rush hours.", "Most spots lean to one."],
+    read: "Real pictures from 99 traffic cameras. The brighter a picture, the further that spot is above its own average.",
+    hint: "Tap one for details.",
+    date: "Tuesday 25 Aug 2026",
+    busy: "Busy means 10% or more above average",
+    rush: { morning: "Morning rush", evening: "Evening rush" },
+    groups: { morning: "Busier in the morning", even: "About even", evening: "Busier in the evening" } as Record<Group, string>,
+    cameras: (n: number) => `of ${n} busy now`,
+    play: "Play",
+    pause: "Pause",
+    time: "Time of day",
+    wall: "Pictures from 99 cameras. Use the arrow keys to move between them.",
+    curves: "Vehicles in view through the day, against each camera's own average",
+    average: "average",
+    perFrame: "vehicles per picture",
+    above: (p: number) => `${p}% above this spot's average`,
+    below: (p: number) => `${p}% below this spot's average`,
+    same: "At this spot's average",
+    stuck: "Camera stuck: no new pictures at this hour",
+    close: "Close",
+    other: "ภาษาไทย",
+    code: "GitHub",
+    notes: [
+      {
+        figure: `${leaning}`,
+        of: `of ${total} cameras`,
+        title: "have one rush clearly heavier than the other",
+        body: `We compare vehicles in view at 07:00–08:59 and 16:00–18:59 on the same camera, averaged over ${["", "one", "two", "three", "four", "five"][sameWay.days]} weekdays. A gap of 10% or more counts as leaning: ${counts.morning} to the morning, ${counts.evening} to the evening. With a 20% gap it is still ${strict}. The pictures above are one Tuesday. On that day alone ${theDay.differ} cameras land outside their group, though only ${theDay.opposite} on the opposite side, and ${theDay.missing} have no evening pictures.`,
+      },
+      {
+        figure: `${sameWay.cameras}`,
+        of: `of ${total} cameras`,
+        title: "lean the same way every day we could check",
+        body: `On all ${sameWay.days} weekdays with pictures from both rushes, these cameras leaned to the same one. Chance alone would give about ${sameWay.chance}. Thursday is left out of this page because it has almost no morning pictures.`,
+      },
+      {
+        figure: "1.69",
+        of: "vehicles a picture",
+        title: "is what the model misses on average",
+        body: "Measured on 98 test pictures, with a typical error of 2.51 either way. Day and night are not yet measured apart. A still picture shows how many vehicles are in view, not their speed or how many pass, so each camera is only compared with itself.",
+      },
+    ],
+    credit: "This is Narinthon Yangngam's own version of the site, built on the data and analysis of group e3bandonkhumueangv2, DSDE course, Chulalongkorn University.",
+    team: "Group members: นรินธร ยางงาม (Narinthon Yangngam), รชาทัช บุญพัฒน์, กษิดิศ ประจงการ, ฐากูร นันตสุวรรณ, อธิปัตย์ สาระมาศ, ปุณยวีร์ พัฒนประดิษฐ์",
+    source: "The group's original project",
+    privacy: "Pictures are shown at half their original size so number plates and faces cannot be read.",
+  },
+};
