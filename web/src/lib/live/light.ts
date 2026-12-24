@@ -22,9 +22,9 @@ const air = (top: string, low: string, ambient: string, sun: string, power: numb
 /** The air by height of the sun in degrees. */
 const BY_HEIGHT: [number, Air][] = [
   [-14, air("#050a1e", "#172449", "#26305a", "#6f8fd6", 0.05, "#2a3046", 1)],
-  [-5, air("#16265a", "#b0607c", "#43466f", "#ff8a5c", 0.1, "#4a4a64", 0.9)],
-  [1, air("#3c62ab", "#ff9d62", "#6d6f98", "#ff8a48", 1.0, "#8f8a94", 0.45)],
-  [12, air("#4d8ad6", "#ffdcb8", "#7f90b8", "#ffb468", 2.3, "#b9b8b8", 0.06)],
+  [-5, air("#16265a", "#a8697a", "#424a66", "#ff8a5c", 0.1, "#494e60", 0.9)],
+  [1, air("#3c62ab", "#f3a673", "#6b7690", "#ff9355", 1.0, "#8d9098", 0.45)],
+  [12, air("#4d8ad6", "#f1e0cc", "#8794ab", "#ffc489", 2.0, "#b3b6bb", 0.06)],
   [20, air("#3f8ae2", "#cfe2f4", "#8492ae", "#ffe2b8", 1.85, "#b9b9b4", 0)],
   [32, air("#3f8ae2", "#d3e6f8", "#8595ae", "#fff0d6", 1.7, "#b9bcb8", 0)],
   [90, air("#347fdc", "#cfe3f6", "#8797b0", "#fff6e6", 1.5, "#babdb9", 0)],

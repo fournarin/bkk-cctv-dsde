@@ -17,10 +17,10 @@ const ramp = (stops: [number, string][], v: number) => {
 };
 
 /** Quieter than usual is blue, usual is pale, busier is orange to red. */
-export const NOW: [number, string][] = [[0.5, "#1e7bff"], [0.8, "#64b5ff"], [0.98, "#f2f2f5"], [1.05, "#f2f2f5"], [BUSY, "#ffb340"], [1.3, "#ff7a1a"], [1.6, "#ff2d3f"]];
-export const RUSH = { morning: "#ffb01f", even: "#e6e6eb", evening: "#8b5cff" };
+export const NOW: [number, string][] = [[0.5, "#2f7fd6"], [0.8, "#7fb2e6"], [0.98, "#e4e7ec"], [1.05, "#e4e7ec"], [BUSY, "#f3b765"], [1.3, "#ee7f33"], [1.6, "#d93a34"]];
+export const RUSH = { morning: "#eba72f", even: "#dfe2e8", evening: "#7d76e0" };
 /** Peak hour, from the morning gold through midday teal to the evening violet. */
-export const PEAK: [number, string][] = [[6, "#ffc83d"], [9, "#ff9d2e"], [12, "#2ec4b6"], [15, "#3a9bff"], [18, "#8b5cff"], [20, "#5b34d6"]];
+export const PEAK: [number, string][] = [[6, "#f2c14e"], [9, "#e8963a"], [12, "#45aca0"], [15, "#4b8fd8"], [18, "#7d76e0"], [20, "#5747b8"]];
 
 export function colourOf(lens: Lens, index: number, minute: number, kind: Kind) {
   if (lens === "rush") return { colour: RUSH[cameras[index].group], weight: 1 };
@@ -29,3 +29,9 @@ export function colourOf(lens: Lens, index: number, minute: number, kind: Kind) 
 }
 export const colourOfPeak = (hour: number) => ramp(PEAK, hour);
 export const colourOfHour = (value: number) => ramp(NOW, value);
+/** The same scale for squares on a panel: usual lets the panel through, so it reads in daylight and at night. */
+export function tint(value: number) {
+  const far = value > 1.05 ? (value - 1.05) / 0.6 : (0.98 - value) / 0.55;
+  if (far <= 0) return "var(--fill)";
+  return `color-mix(in srgb, ${value > 1 ? (value > 1.4 ? "#e2532f" : "#ee8a33") : "#3b87dc"} ${Math.round(16 + clamp(far, 0, 1) * (value > 1 ? 62 : 44))}%, transparent)`;
+}

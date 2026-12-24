@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState } from "react";
+import type { Copy, Lang } from "@/lib/copy";
+import { cameras, day, hourSpan } from "@/lib/day";
+import { near, odds, oddAt, ownOf, reading, save, table, trust, windows, WORK, FREE, type Cell, type Span } from "@/lib/week";
+import { Icon } from "./Icon";
+import { Week } from "./Week";
+import { Windows, type Ask } from "./Windows";
+
+/** One square of a camera's own sheet: seven days down, fifteen hours across. */
+export const evidence = ({ index, day: d, hour }: Cell) => ({
+  backgroundImage: `url(week/${cameras[index].id}.webp)`,
+  backgroundSize: `${day.hours.length * 100}% 700%`,
+  backgroundPosition: `${((hour - day.hours[0]) / (day.hours.length - 1)) * 100}% ${(d / 6) * 100}%`,
+});
+
+function Shot({ t, cell, area }: { t: Copy; cell: Cell; area: boolean }) {
+  const outline = ownOf(cell.index).area;
+  const seen = reading(cell).seen !== null;
+  return (
+    <div className="shot" role="img" aria-label={seen ? t.pictureOf(t.fullDays[cell.day], hourSpan(cell.hour)) : t.noPictures} style={evidence(cell)}>
+      {!seen && <p>{t.noPictures}</p>}
+      {area && seen && outline.length > 2 && (
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+          <path className="outside" fillRule="evenodd" d={`M0 0H1V1H0Z M${outline.map((p) => p.join(" ")).join("L")}Z`} />
+          <path className="edge" d={`M${outline.map((p) => p.join(" ")).join("L")}Z`} />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+const share = (seen: number, usual: number) => Math.round((seen / usual - 1) * 100);
+const signed = (p: number) => (p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : "0%");
+
+/** The figures of one hour, set against the two things that give them meaning. */
+function Reading({ t, cell }: { t: Copy; cell: Cell }) {
+  const { seen, others, rain, usual } = reading(cell);
+  const odd = oddAt(cell);
+  return (
+    <div className="reading">
+      <p className="when-was">{t.fullDays[cell.day]} {25 + cell.day} {t.month}<span>{hourSpan(cell.hour)}</span></p>
+      <p className="number">{seen === null ? "–" : seen.toFixed(seen < 10 ? 1 : 0)}<small>{t.inPicture}</small></p>
+      <dl>
+        <div><dt>{t.otherDays}</dt><dd>{others?.toFixed(1) ?? "–"}{seen !== null && others !== null && <em>{signed(share(seen, others))}</em>}</dd></div>
+        <div><dt>{t.allDay}</dt><dd>{usual.toFixed(1)}{seen !== null && <em>{signed(share(seen, usual))}</em>}</dd></div>
+        <div><dt>{t.rain}</dt><dd>{rain > 0 ? `${rain} ${t.mm}` : t.dry}</dd></div>
+      </dl>
+      {odd && <p className="flag"><Icon name="alert" />{odd.seen > odd.usual ? t.oddHigh : t.oddLow}</p>}
+    </div>
+  );
+}
+
+export type Tab = "time" | "odd" | "around" | "trust";
+type Props = {
+  t: Copy; lang: Lang; index: number; versus: number | null; choosing: boolean;
+  /** The hour shown, or the two hours or places that are set side by side. */
+  cells: Cell[]; ask: Ask;
+  onAsk: (a: Ask) => void; onCell: (index: number, d: number, hour: number) => void; onPick: (index: number) => void;
+  onVersus: (on: boolean) => void; onClose: () => void; link: () => string;
+};
+
+/** The working page of one camera: what was seen, the whole week, and the questions people bring to it. */
+export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, onCell, onPick, onVersus, onClose, link }: Props) {
+  const box = useRef<HTMLElement>(null);
+  const [tab, setTab] = useState<Tab>("time");
+  const [area, setArea] = useState(false);
+  const [span, setSpan] = useState<Span | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => box.current?.focus({ preventScroll: true }), [index]);
+  useEffect(() => {
+    if (!copied) return;
+    const wait = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(wait);
+  }, [copied]);
+
+  const camera = cameras[index];
+  const own = ownOf(index);
+  const pair = cells.length > 1;
+  const unusual = odds.filter((o) => o.index === index).sort((a, b) => a.day - b.day || a.hour - b.hour);
+  const state = trust(index);
+  const usual = reading(cells[0]).usual;
+  // The first answer is marked on the week from the start; another one can be pressed.
+  const marked = tab === "time" && !pair ? span ?? windows([index], ask.hours, ask.kind).best[0] ?? null : null;
+  const choose = (a: Ask) => {
+    setSpan(null);
+    onAsk(a);
+  };
+
+  return (
+    <section ref={box} tabIndex={-1} className="panel camera glass" aria-label={camera[lang]}>
+      <header>
+        <button className="round" onClick={onClose} aria-label={t.backToList} title={t.backToList}><Icon name="back" /></button>
+        <div>
+          <h2>{versus !== null ? t.twoPlaces : camera[lang]}</h2>
+          <p>{versus !== null ? `${camera[lang]} · ${cameras[versus][lang]}` : [own.road?.[lang === "th" ? 0 : 1], own.road?.[2] && t.lanes(own.road[2]), t.cameraNo(camera.id)].filter(Boolean).join(" · ")}</p>
+        </div>
+        <button className="round" onClick={() => navigator.clipboard?.writeText(link()).then(() => setCopied(true), () => {})} aria-label={t.copyLink} title={t.copyLink}><Icon name={copied ? "check" : "link"} /></button>
+        <button className="round" onClick={() => save(`bangkok-camera-${camera.id}.csv`, table(versus === null ? [index] : [index, versus]))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
+      </header>
+
+      <div className={pair ? "seen pair" : "seen"}>
+        {cells.map((cell, n) => (
+          <div key={n} className="one">
+            {versus !== null && <h3>{cameras[cell.index][lang]}</h3>}
+            <Shot t={t} cell={cell} area={area} />
+            <Reading t={t} cell={cell} />
+          </div>
+        ))}
+      </div>
+      <p className="under">
+        {t.evidence}
+        <button aria-pressed={area} onClick={() => setArea(!area)}><Icon name="area" />{t.area}</button>
+      </p>
+
+      {[index, versus].filter((i) => i !== null).map((i) => (
+        <div key={i} className="block">
+          <h3>{versus !== null ? cameras[i][lang] : t.week}<span>{t.weekKey}</span></h3>
+          <Week t={t} lang={lang} index={i} chosen={cells} span={marked} spanDays={ask.kind === "work" ? WORK : FREE} onPick={(d, h) => onCell(i, d, h)} />
+        </div>
+      ))}
+
+      {!pair && (
+        <>
+          <div className="tabs" role="tablist">
+            {(["time", "odd", "around", "trust"] as const).map((k) => (
+              <button key={k} role="tab" id={`tab-${k}`} aria-selected={k === tab} aria-controls="tab-body" onClick={() => setTab(k)}>
+                {t.tabs[k]}{k === "odd" && unusual.length > 0 && <i>{unusual.length}</i>}
+              </button>
+            ))}
+          </div>
+          <div id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`} className="tab">
+            {tab === "time" && <Windows t={t} indexes={[index]} ask={ask} onAsk={choose} shown={marked} onShow={setSpan} />}
+            {tab === "odd" && (unusual.length ? (
+              <ul className="rows">
+                {unusual.map((o) => (
+                  <li key={`${o.day}-${o.hour}`}>
+                    <button onClick={() => onCell(index, o.day, o.hour)}>
+                      <b>{t.days[o.day]} {hourSpan(o.hour)}</b><span>{t.against(o.seen.toFixed(1), o.usual.toFixed(1))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="soft">{t.noOdd}</p>)}
+            {tab === "around" && (
+              <>
+                <ul className="rows">
+                  {near(index).map((n) => (
+                    <li key={n.index}><button onClick={() => onPick(n.index)}><b>{cameras[n.index][lang]}</b><span>{n.away < 950 ? `${Math.round(n.away / 50) * 50} ${t.metres}` : `${(n.away / 1000).toFixed(1)} ${t.km}`}</span></button></li>
+                  ))}
+                </ul>
+                {own.reports && <p className="soft">{t.reports(own.reports)}</p>}
+              </>
+            )}
+            {tab === "trust" && (
+              <dl className="facts">
+                <div><dt>{t.usable}</dt><dd>{state.used} / {state.sent}</dd></div>
+                <div><dt>{t.hoursSeen}</dt><dd>{state.hours} / {state.all}</dd></div>
+                <div><dt>{t.stuck}</dt><dd>{state.stuck}</dd></div>
+                <div><dt>{t.error}</dt><dd>±2.5</dd></div>
+                <p className="soft">{usual < 5 ? t.fewHere : usual < 10 ? t.someHere : t.manyHere}</p>
+              </dl>
+            )}
+          </div>
+        </>
+      )}
+      {(versus !== null || !pair) && (
+        <button className={choosing ? "wide-button on" : "wide-button"} onClick={() => onVersus(versus === null && !choosing)}>
+          <Icon name="compare" />{versus !== null ? t.swap : choosing ? t.versusHint : t.versus}
+        </button>
+      )}
+    </section>
+  );
+}
+

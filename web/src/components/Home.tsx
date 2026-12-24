@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copy, LABELS } from "@/lib/copy";
-import { at, BUSY, busyAt, busyCount, cameras, clamp, clock, curve, extremes, FIRST, hourSpan, LAST, peakHour, together, type Kind } from "@/lib/day";
+import { at, BUSY, busyAt, busyCount, cameras, clamp, clock, curve, FIRST, LAST, peakHour, together, type Kind } from "@/lib/day";
 import { choose, useLang } from "@/lib/lang";
 import { colourOf, type Lens } from "@/lib/lens";
 import { City, spots } from "@/lib/live/city";
@@ -11,12 +11,14 @@ import { airAt, sunAt } from "@/lib/live/light";
 import { along, over, type Ground } from "@/lib/live/over";
 import { ground, type Named } from "@/lib/live/pack";
 import { HOME, type Pose } from "@/lib/live/view";
+import { hourOf, kindOf, save, table, type Cell } from "@/lib/week";
 import { About } from "./About";
-import { Bars } from "./Bars";
+import { against, Bars, HourAxis, picture } from "./Bars";
+import { Camera } from "./Camera";
 import { Dock, type Compare } from "./Dock";
-import { Find } from "./Find";
 import { Icon } from "./Icon";
-import { against, HourAxis, picture, Place } from "./Place";
+import { List } from "./List";
+import { Windows, type Ask } from "./Windows";
 
 const EVENING = 1060;
 const MORNING = 460;
@@ -52,6 +54,10 @@ export function Home() {
   const [lens, setLens] = useState<Lens>("now");
   const [compare, setCompare] = useState<Compare>(null);
   const [cut, setCut] = useState(0.5);
+  /** Which of the seven days the pictures come from; always of the kind the map shows. */
+  const [date, setDate] = useState(0);
+  const [ask, setAsk] = useState<Ask>({ hours: 2, kind: "work" });
+  const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [versus, setVersus] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -185,12 +191,13 @@ export function Home() {
   }, [lens, minutes, minute, kind, compare, cut, state]);
   useEffect(() => city.current?.showRail(rail), [rail, state]);
 
-  const panel = picked !== null || route.length > 0;
+  const panel = picked !== null || (drawing && route.length > 0) ? "with-camera" : !compare && !drawing && stop === null ? "with-list" : "";
   useEffect(() => {
     const map = city.current;
     if (!map) return;
     const narrow = innerWidth < 760;
-    map.view.clear = { right: panel && !narrow ? 380 : 0, bottom: panel && narrow ? innerHeight * 0.55 : 130 };
+    const taken = panel === "with-camera" ? (narrow ? 0 : 480) : panel && innerWidth >= 1000 ? 340 : 0;
+    map.view.clear = { left: taken, bottom: panel === "with-camera" && narrow ? innerHeight * 0.62 : 130 };
     map.focus = picked === null || versus !== null ? null : { x: spots[picked][0], z: spots[picked][1] };
     map.touch();
   }, [panel, picked, versus, state]);
@@ -207,7 +214,7 @@ export function Home() {
     settle();
     setStop(null);
     // Leaves room for the card beside a split map.
-    if (innerWidth >= 760) setCut((innerWidth - 380) / 2 / innerWidth);
+    if (innerWidth >= 760) setCut((innerWidth + 480) / 2 / innerWidth);
     if (choosing && picked !== null && index !== picked) {
       setVersus(index);
       setChoosing(false);
@@ -222,11 +229,40 @@ export function Home() {
     fly({ x: spots[index][0], z: spots[index][1], far: 1150, tilt: 36, turn: (city.current?.view.now.turn ?? 0) + 55 }, 2.8);
   }, [choosing, picked, fly, settle]);
 
+  const showKind = (k: Kind) => {
+    setKind(k);
+    if (kindOf(date) !== k) setDate(k === "free" ? 4 : 0);
+  };
+
+  /** Goes to one hour of one day at one place: from the week, an unusual hour, or a shared link. */
+  const visit = (index: number, d: number, hour: number) => {
+    if (index !== picked && index !== versus) pick(index);
+    settle();
+    setPlaying(false);
+    setStop(null);
+    setCompare(null);
+    if (lens !== "now") setLens("now");
+    setDate(d);
+    setKind(kindOf(d));
+    setMinutes(([, b]) => [hour * 60 + 30, b]);
+  };
+  const latest = useRef(visit);
+  useEffect(() => {
+    latest.current = visit;
+  });
+  useEffect(() => {
+    if (state === "loading") return;
+    const asked = new URLSearchParams(location.hash.slice(1));
+    const index = indexOf(Number(asked.get("camera")));
+    if (index < 0) return;
+    latest.current(index, clamp(Math.round(Number(asked.get("day"))), 0, 6), hourOf(Number(asked.get("hour")) * 60));
+  }, [state]);
+
   const close = useCallback(() => {
     setPicked(null);
     setVersus(null);
     setChoosing(false);
-    if (document.activeElement?.closest(".card")) canvas.current?.focus({ preventScroll: true });
+    if (document.activeElement?.closest(".panel")) canvas.current?.focus({ preventScroll: true });
   }, []);
 
   const go = useCallback((n: number | null) => {
@@ -244,6 +280,7 @@ export function Home() {
     const s = STOPS[n];
     setLens(s.lens);
     setKind(s.kind);
+    setDate(0);
     setMinutes(([, b]) => [s.minute, b]);
     setCompare(s.compare ?? null);
     setCut(0.5);
@@ -342,7 +379,12 @@ export function Home() {
   const under = lens === "now" ? t.nowSub(kind) : lens === "rush" ? t.rushSub : t.peakSub(kind);
 
   const routeLine = route.length ? together(route, kind) : null;
-  const routeEnds = routeLine && extremes(routeLine);
+  const hour = hourOf(minute);
+  const cells: Cell[] = picked === null ? []
+    : versus !== null ? [picked, versus].map((index) => ({ index, day: date, hour }))
+    : compare === "time" ? minutes.map((m) => ({ index: picked, day: date, hour: hourOf(m) }))
+    : compare === "days" ? [0, 4].map((d) => ({ index: picked, day: d, hour }))
+    : [{ index: picked, day: date, hour }];
   const tourText = stop === null ? null : [
     t.tours[0](busyCount(MORNING, "work") as never), t.tours[1](busyCount(EVENING, "work") as never),
     t.tours[2](cameras[RATCHAPHRUEK].ratio.toFixed(1) as never), t.tours[3]((1 / cameras[CHAROEN_NAKHON].ratio).toFixed(1) as never),
@@ -350,7 +392,7 @@ export function Home() {
   ][stop];
 
   return (
-    <main className={`home ${night ? "night" : "light"} ${panel ? "with-card" : ""} ${drawing ? "drawing" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""}`} data-state={state}>
+    <main className={`home ${night ? "night" : "light"} ${panel} ${drawing ? "drawing" : ""} ${compare ? "comparing" : ""} ${stop !== null ? "touring" : ""}`} data-state={state}>
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={t.map} />
       <div ref={layer} className={`over ${nightRight ? "right-night" : "right-light"}`}>
         <svg aria-hidden="true"><path /></svg>
@@ -390,26 +432,25 @@ export function Home() {
             </button>
           </div>
         </>
-      ) : (
-        <header className="title glass">
-          <p>{t.name}</p>
-          <h1>{title}</h1>
-          <p>{under}</p>
-        </header>
+      ) : panel !== "with-list" && <h1 className="sr">{t.name}</h1>}
+
+      {panel === "with-list" && (
+        <List
+          t={t} lang={lang} minute={minute} kind={kind} title={title} under={under} open={searching} onOpen={setSearching}
+          onPick={(i) => { setSearching(false); pick(i); }} onCell={(i, d, h) => { setSearching(false); visit(i, d, h); }}
+        />
       )}
 
       <div className="top">
-        <Find t={t} lang={lang} onPick={pick} />
         <button className="round glass" onClick={() => choose(lang === "th" ? "en" : "th")} aria-label={t.otherName}>{t.other}</button>
         <button className="round glass" onClick={() => setAbout(true)} aria-label={t.about}><Icon name="info" /></button>
       </div>
 
       {picked !== null && (
-        <Place
-          t={t} lang={lang} index={picked} versus={versus} choosing={choosing} onClose={close}
-          seen={compare
-            ? [{ minute, kind: leftKind, name: count(0).name }, { minute: compare === "time" ? minutes[1] : minute, kind: rightKind, name: count(1).name }]
-            : [{ minute, kind, name: clock(minute) }]}
+        <Camera
+          t={t} lang={lang} index={picked} versus={versus} choosing={choosing} cells={cells} ask={ask} onAsk={setAsk}
+          onCell={visit} onPick={pick} onClose={close}
+          link={() => `${location.origin}${location.pathname}?lang=${lang}#camera=${cameras[picked].id}&day=${date}&hour=${hour}`}
           onVersus={(on) => {
             setChoosing(on);
             if (!on) return setVersus(null);
@@ -418,22 +459,27 @@ export function Home() {
         />
       )}
 
-      {drawing && picked === null && (drawn && routeLine && routeEnds ? (
-        <section className="card glass" aria-live="polite">
-          <button className="round close" onClick={() => { setDrawing(false); setLine([]); }} aria-label={t.close}><Icon name="close" /></button>
-          <h2>{t.routeTitle(route.length)}</h2>
-          <p className="status">{clock(minute)} {against(t, at(routeLine, minute))}</p>
-          <Bars line={routeLine} now={minute} label={`${t.low} ${hourSpan(routeEnds.low)}, ${t.high} ${hourSpan(routeEnds.high)}`} />
+      {drawing && picked === null && (drawn && routeLine ? (
+        <section className="panel camera glass" aria-live="polite">
+          <header>
+            <button className="round" onClick={() => { setDrawing(false); setLine([]); }} aria-label={t.backToList} title={t.backToList}><Icon name="back" /></button>
+            <div>
+              <h2>{t.routeTitle(route.length)}</h2>
+              <p>{clock(minute)} {against(t, at(routeLine, minute))}</p>
+            </div>
+            <button className="round" onClick={() => save("bangkok-route.csv", table(route))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
+          </header>
+          <Bars line={routeLine} now={minute} label={t.routeTitle(route.length)} />
           <HourAxis />
-          <dl>
-            <div><dt>{t.low}</dt><dd>{hourSpan(routeEnds.low)}</dd></div>
-            <div><dt>{t.high}</dt><dd>{hourSpan(routeEnds.high)}</dd></div>
-          </dl>
-          <ul className="stops">
-            {route.map((i) => (
-              <li key={i}><i style={{ background: colourOf("now", i, minute, kind).colour }} />{cameras[i][lang]}{busyAt(i, minute, kind) >= BUSY && <span>{against(t, busyAt(i, minute, kind))}</span>}</li>
-            ))}
-          </ul>
+          <div className="block"><h3>{t.tabs.time}</h3><Windows t={t} indexes={route} ask={ask} onAsk={setAsk} /></div>
+          <div className="block grow">
+            <h3>{t.onRoute}</h3>
+            <ul className="rows">
+              {route.map((i) => (
+                <li key={i}><button onClick={() => pick(i)}><b>{cameras[i][lang]}</b><span className={busyAt(i, minute, kind) >= BUSY ? "hot" : ""}>{against(t, busyAt(i, minute, kind))}</span></button></li>
+              ))}
+            </ul>
+          </div>
           <button className="wide-button" onClick={() => { setLine([]); setDrawn(false); }}>{t.again}</button>
         </section>
       ) : (
@@ -464,7 +510,7 @@ export function Home() {
 
       <Dock
         t={t} lens={lens} kind={kind} minutes={minutes} compare={compare} playing={playing} drawing={drawing}
-        onLens={look} onKind={(k) => { settle(); setKind(k); }} onCompare={comparing}
+        onLens={look} onKind={(k) => { settle(); showKind(k); }} onCompare={comparing}
         onMinute={(side, m) => {
           settle();
           setPlaying(false);

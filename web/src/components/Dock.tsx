@@ -1,7 +1,7 @@
 import { BUSY, cameras, cityCurve, clock, day, FIRST, LAST, peakHour, type Kind } from "@/lib/day";
 import type { Copy } from "@/lib/copy";
-import { colourOfHour, colourOfPeak, LENSES, NOW, PEAK, RUSH, type Lens } from "@/lib/lens";
-import { HourAxis } from "./Place";
+import { colourOfPeak, LENSES, NOW, PEAK, RUSH, type Lens } from "@/lib/lens";
+import { HourAxis } from "./Bars";
 import { Icon } from "./Icon";
 
 export type Compare = null | "time" | "days";
@@ -68,7 +68,7 @@ export function Dock(p: Props) {
               <span key={i}><i style={{ height: `${(n / Math.max(...peaks)) * 100}%`, background: colourOfPeak(day.hours[i]) }}>{n > 0 && <em>{n}</em>}</i></span>
             )) : line.map((v, i) => (
               <span key={i}>
-                <i style={{ height: height(v), background: v >= BUSY || v < 0.95 ? colourOfHour(v) : undefined }} />
+                <i className={v >= BUSY ? "hot" : undefined} style={{ height: height(v) }} />
                 {other && <b style={{ height: height(other[i]) }} />}
               </span>
             ))}

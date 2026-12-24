@@ -16,9 +16,9 @@ export class View {
   readonly camera = new PerspectiveCamera(34, 1, 20, 90000);
   now: Pose = { ...HOME };
   goal: Pose = { ...HOME };
-  /** Pixels at the bottom and right taken by panels: the point looked at stays clear of them. */
-  clear = { right: 0, bottom: 0 };
-  private shift = { right: 0, bottom: 0 };
+  /** Pixels at the left and bottom taken by panels: the point looked at stays clear of them. */
+  clear = { left: 0, bottom: 0 };
+  private shift = { left: 0, bottom: 0 };
   private flight: { from: Pose; to: Pose; start: number; long: number; hop: number } | null = null;
   size = { width: 1, height: 1 };
 
@@ -112,7 +112,7 @@ export class View {
       moving = left > 0.01;
     }
     const f = still ? 1 : 1 - Math.exp(-ms / 180);
-    for (const k of ["right", "bottom"] as const) {
+    for (const k of ["left", "bottom"] as const) {
       const d = this.clear[k] - this.shift[k];
       if (Math.abs(d) > 0.5) moving = true;
       this.shift[k] += d * f;
@@ -125,7 +125,7 @@ export class View {
     this.camera.lookAt(x, 0, z);
     this.camera.near = Math.max(8, far * 0.02);
     const { width, height } = this.size;
-    this.camera.setViewOffset(width, height, this.shift.right / 2, this.shift.bottom / 2, width, height);
+    this.camera.setViewOffset(width, height, -this.shift.left / 2, this.shift.bottom / 2, width, height);
     this.camera.updateMatrixWorld();
     return moving;
   }
