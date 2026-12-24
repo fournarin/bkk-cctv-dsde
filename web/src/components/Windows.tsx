@@ -1,36 +1,45 @@
 import type { Copy } from "@/lib/copy";
-import { hourSpan, type Kind } from "@/lib/day";
-import { type Span, windows } from "@/lib/week";
+import { clock, day } from "@/lib/day";
+import { type Ask, DARK, type Span, windows } from "@/lib/week";
+import { Choice } from "./Choice";
 
-export type Ask = { hours: number; kind: Kind };
-const until = (s: Span) => `${hourSpan(s.start).slice(0, 5)}–${hourSpan(s.end - 1).slice(6)}`;
+export const until = (s: { start: number; end: number }) => `${clock(s.start * 60)}–${clock(s.end * 60)}`;
 
-/** Answers "when should I be there": the quietest daytime windows of a chosen length, and the one to stay away from. */
+/** Answers "when should I be there": the quietest daytime windows that fit the asked hours, and the one to stay away from. */
 export function Windows({ t, indexes, ask, onAsk, shown, onShow }: {
   t: Copy; indexes: number[]; ask: Ask; onAsk: (a: Ask) => void; shown?: Span | null; onShow?: (s: Span) => void;
 }) {
-  const { best, worst } = windows(indexes, ask.hours, ask.kind);
+  const { best, worst } = windows(indexes, ask);
   const gap = (s: Span) => {
     const p = Math.round((s.level - 1) * 100);
     return p < 0 ? t.lessBy(-p) : t.moreBy(p);
   };
-  const row = (s: Span, says: string, sort: string) => (
-    <button key={sort + s.start} className={`span ${sort}`} aria-pressed={shown ? shown.start === s.start : false} onClick={() => onShow?.(s)} disabled={!onShow}>
-      <b>{until(s)}</b><span>{gap(s)}</span><small>{says}</small>
-    </button>
-  );
+  const starts = day.hours.filter((h) => h + ask.hours <= DARK);
+  const ends = day.hours.map((h) => h + 1).filter((h) => h >= ask.from + ask.hours && h <= DARK);
+  const fit = (a: Ask): Ask => {
+    const from = Math.min(a.from, DARK - a.hours);
+    return { ...a, from, to: Math.max(a.to, from + a.hours) };
+  };
   return (
     <div className="windows">
       <div className="asks">
-        <div className="segment small" role="radiogroup" aria-label={t.howLong}>
-          {[1, 2, 3, 4].map((n) => <button key={n} role="radio" aria-checked={n === ask.hours} onClick={() => onAsk({ ...ask, hours: n })}>{t.hours(n)}</button>)}
-        </div>
-        <div className="segment small" role="radiogroup" aria-label={t.kinds[ask.kind]}>
-          {(["work", "free"] as const).map((k) => <button key={k} role="radio" aria-checked={k === ask.kind} onClick={() => onAsk({ ...ask, kind: k })}>{t.kinds[k]}</button>)}
-        </div>
+        <Choice small label={t.howLong} options={[1, 2, 3, 4].map((n) => [n, t.hours(n)] as const)} value={ask.hours} onChange={(hours) => onAsk(fit({ ...ask, hours }))} />
+        <Choice small label={t.kinds[ask.kind]} options={(["work", "free"] as const).map((k) => [k, t.kinds[k]] as const)} value={ask.kind} onChange={(kind) => onAsk({ ...ask, kind })} />
       </div>
-      {best.map((s, i) => row(s, t.held(s.held, s.days), i ? "also" : "best"))}
-      {row(worst, t.avoid, "worst")}
+      <p className="between">
+        {t.between}
+        <select value={ask.from} aria-label={t.from} onChange={(e) => onAsk(fit({ ...ask, from: Number(e.target.value) }))}>{starts.map((h) => <option key={h} value={h}>{clock(h * 60)}</option>)}</select>
+        {t.and}
+        <select value={ask.to} aria-label={t.to} onChange={(e) => onAsk({ ...ask, to: Number(e.target.value) })}>{ends.map((h) => <option key={h} value={h}>{clock(h * 60)}</option>)}</select>
+      </p>
+      {best.map((s, i) => (
+        <button key={s.start} className={i ? "span" : "span best"} aria-pressed={shown ? shown.start === s.start : undefined} onClick={() => onShow?.(s)} disabled={!onShow}>
+          <b>{until(s)}</b><span>{gap(s)}</span><small className={s.clear ? "sure" : ""}>{s.clear ? t.clear : t.slight} · {t.held(s.held, s.days)}</small>
+        </button>
+      ))}
+      {!best.length && <p className="soft">{t.noWindow}</p>}
+      {worst && <p className="span worst"><b>{until(worst)}</b><span>{gap(worst)}</span><small>{t.avoid}</small></p>}
+      <p className="soft fine">{t.windowNote[ask.kind]}</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { BUSY, busyAt, cameras, clamp, peakHour, type Kind } from "./day";
+import { BUSY, busyAt, cameras, clamp, peakHour, type When } from "./day";
 
 /** What the colours on the map say. */
 export type Lens = "now" | "rush" | "peak";
@@ -22,10 +22,11 @@ export const RUSH = { morning: "#eba72f", even: "#dfe2e8", evening: "#7d76e0" };
 /** Peak hour, from the morning gold through midday teal to the evening violet. */
 export const PEAK: [number, string][] = [[6, "#f2c14e"], [9, "#e8963a"], [12, "#45aca0"], [15, "#4b8fd8"], [18, "#7d76e0"], [20, "#5747b8"]];
 
-export function colourOf(lens: Lens, index: number, minute: number, kind: Kind) {
+export function colourOf(lens: Lens, index: number, minute: number, kind: When) {
   if (lens === "rush") return { colour: RUSH[cameras[index].group], weight: 1 };
   if (lens === "peak") return { colour: colourOfPeak(peakHour(index, kind)), weight: 1 };
-  return { colour: ramp(NOW, busyAt(index, minute, kind)), weight: 1 };
+  const value = busyAt(index, minute, kind);
+  return Number.isNaN(value) ? { colour: "#7c8494", weight: 0 } : { colour: ramp(NOW, value), weight: 1 };
 }
 export const colourOfPeak = (hour: number) => ramp(PEAK, hour);
 export const colourOfHour = (value: number) => ramp(NOW, value);

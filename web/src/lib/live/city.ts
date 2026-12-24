@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { cameras, clamp, type Kind } from "@/lib/day";
+import { cameras, clamp, type When } from "@/lib/day";
 import { colourOf, type Lens } from "@/lib/lens";
 import { airAt, moonAt, sunAt } from "./light";
 import { ground, lay, loadPack, type Named, pave, raise } from "./pack";
 import * as S from "./shaders";
 import { View } from "./view";
 
-export type Moment = { minute: number; kind: Kind };
+export type Moment = { minute: number; kind: When };
 export const spots = cameras.map((c) => ground(c.lon, c.lat));
 
 type Uniforms = Record<string, THREE.IUniform>;

@@ -23,6 +23,7 @@ export function HourAxis() {
 }
 
 export const against = (t: Copy, value: number) => {
+  if (Number.isNaN(value)) return t.noData;
   const p = Math.round((value - 1) * 100);
   return p > 0 ? t.above(p) : p < 0 ? t.below(-p) : t.same;
 };

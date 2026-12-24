@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { roam } from "./Choice";
 import type { Copy, Lang } from "@/lib/copy";
 import { cameras, day, hourSpan } from "@/lib/day";
-import { near, odds, oddAt, ownOf, reading, save, table, trust, windows, WORK, FREE, type Cell, type Span } from "@/lib/week";
+import { type Ask, type Cell, dayOf, errorAt, FREE, near, oddAt, odds, ownOf, kindOf, reading, save, type Span, table, trust, windows, WORK } from "@/lib/week";
 import { Icon } from "./Icon";
 import { Week } from "./Week";
-import { Windows, type Ask } from "./Windows";
+import { Windows } from "./Windows";
 
 /** One square of a camera's own sheet: seven days down, fifteen hours across. */
-export const evidence = ({ index, day: d, hour }: Cell) => ({
-  backgroundImage: `url(week/${cameras[index].id}.webp)`,
+export const evidence = (cell: Cell) => ({
+  backgroundImage: `url(week/${cameras[cell.index].id}.webp)`,
   backgroundSize: `${day.hours.length * 100}% 700%`,
-  backgroundPosition: `${((hour - day.hours[0]) / (day.hours.length - 1)) * 100}% ${(d / 6) * 100}%`,
+  backgroundPosition: `${((cell.hour - day.hours[0]) / (day.hours.length - 1)) * 100}% ${(dayOf(cell) / 6) * 100}%`,
 });
 
 function Shot({ t, cell, area }: { t: Copy; cell: Cell; area: boolean }) {
   const outline = ownOf(cell.index).area;
   const seen = reading(cell).seen !== null;
   return (
-    <div className="shot" role="img" aria-label={seen ? t.pictureOf(t.fullDays[cell.day], hourSpan(cell.hour)) : t.noPictures} style={evidence(cell)}>
+    <div className="shot" role="img" aria-label={seen ? t.pictureOf(t.fullDays[dayOf(cell)], hourSpan(cell.hour)) : t.noPictures} style={seen ? evidence(cell) : undefined}>
       {!seen && <p>{t.noPictures}</p>}
       {area && seen && outline.length > 2 && (
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
@@ -33,17 +34,21 @@ const share = (seen: number, usual: number) => Math.round((seen / usual - 1) * 1
 const signed = (p: number) => (p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : "0%");
 
 /** The figures of one hour, set against the two things that give them meaning. */
-function Reading({ t, cell }: { t: Copy; cell: Cell }) {
+function Reading({ t, cell, alone }: { t: Copy; cell: Cell; alone: boolean }) {
   const { seen, others, rain, usual } = reading(cell);
   const odd = oddAt(cell);
   return (
     <div className="reading">
-      <p className="when-was">{t.fullDays[cell.day]} {25 + cell.day} {t.month}<span>{hourSpan(cell.hour)}</span></p>
-      <p className="number">{seen === null ? "–" : seen.toFixed(seen < 10 ? 1 : 0)}<small>{t.inPicture}</small></p>
+      <p className="when-was">{typeof cell.day === "number" ? `${t.fullDays[cell.day]} ${25 + cell.day} ${t.month}` : t.averageOf[cell.day]}<span>{hourSpan(cell.hour)}</span></p>
+      {alone
+        ? <p className="number">{seen === null ? "–" : seen.toFixed(seen < 10 ? 1 : 0)}<small>{t.inPicture}</small></p>
+        : <p className="number">{seen === null ? "–" : signed(share(seen, usual))}<small>{t.thanUsual}</small></p>}
       <dl>
-        <div><dt>{t.otherDays}</dt><dd>{others?.toFixed(1) ?? "–"}{seen !== null && others !== null && <em>{signed(share(seen, others))}</em>}</dd></div>
-        <div><dt>{t.allDay}</dt><dd>{usual.toFixed(1)}{seen !== null && <em>{signed(share(seen, usual))}</em>}</dd></div>
-        <div><dt>{t.rain}</dt><dd>{rain > 0 ? `${rain} ${t.mm}` : t.dry}</dd></div>
+        {!alone && <div><dt>{t.inPicture}</dt><dd>{seen?.toFixed(1) ?? "–"}</dd></div>}
+        {cell.day !== "work" && <div><dt>{kindOf(cell.day) === "free" ? t.workDays : t.otherDays}</dt><dd>{others?.toFixed(1) ?? "–"}{seen !== null && others !== null && <em>{signed(share(seen, others))}</em>}</dd></div>}
+        <div><dt>{t.allDay}</dt><dd>{usual.toFixed(1)}{seen !== null && alone && <em>{signed(share(seen, usual))}</em>}</dd></div>
+        {rain !== null && <div><dt>{t.rain}</dt><dd>{rain > 0 ? `${rain} ${t.mm}` : t.dry}</dd></div>}
+        {seen !== null && <div><dt>{t.modelError}</dt><dd>±{errorAt(seen)[1].toFixed(1)}</dd></div>}
       </dl>
       {odd && <p className="flag"><Icon name="alert" />{odd.seen > odd.usual ? t.oddHigh : t.oddLow}</p>}
     </div>
@@ -80,7 +85,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
   const state = trust(index);
   const usual = reading(cells[0]).usual;
   // The first answer is marked on the week from the start; another one can be pressed.
-  const marked = tab === "time" && !pair ? span ?? windows([index], ask.hours, ask.kind).best[0] ?? null : null;
+  const marked = tab === "time" && !pair ? span ?? windows([index], ask).best[0] ?? null : null;
   const choose = (a: Ask) => {
     setSpan(null);
     onAsk(a);
@@ -95,6 +100,7 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
           <p>{versus !== null ? `${camera[lang]} · ${cameras[versus][lang]}` : [own.road?.[lang === "th" ? 0 : 1], own.road?.[2] && t.lanes(own.road[2]), t.cameraNo(camera.id)].filter(Boolean).join(" · ")}</p>
         </div>
         <button className="round" onClick={() => navigator.clipboard?.writeText(link()).then(() => setCopied(true), () => {})} aria-label={t.copyLink} title={t.copyLink}><Icon name={copied ? "check" : "link"} /></button>
+        <button className="round" onClick={() => print()} aria-label={t.print} title={t.print}><Icon name="print" /></button>
         <button className="round" onClick={() => save(`bangkok-camera-${camera.id}.csv`, table(versus === null ? [index] : [index, versus]))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
       </header>
 
@@ -103,12 +109,12 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
           <div key={n} className="one">
             {versus !== null && <h3>{cameras[cell.index][lang]}</h3>}
             <Shot t={t} cell={cell} area={area} />
-            <Reading t={t} cell={cell} />
+            <Reading t={t} cell={cell} alone={versus === null} />
           </div>
         ))}
       </div>
       <p className="under">
-        {t.evidence}
+        {t.evidence(cells.map((c) => `${t.days[dayOf(c)]} ${25 + dayOf(c)}`).filter((d, i, all) => all.indexOf(d) === i).join(", "))}
         <button aria-pressed={area} onClick={() => setArea(!area)}><Icon name="area" />{t.area}</button>
       </p>
 
@@ -121,9 +127,9 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
 
       {!pair && (
         <>
-          <div className="tabs" role="tablist">
+          <div className="tabs" role="tablist" aria-label={camera[lang]} onKeyDown={roam}>
             {(["time", "odd", "around", "trust"] as const).map((k) => (
-              <button key={k} role="tab" id={`tab-${k}`} aria-selected={k === tab} aria-controls="tab-body" onClick={() => setTab(k)}>
+              <button key={k} role="tab" id={`tab-${k}`} aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} aria-controls="tab-body" onClick={() => setTab(k)}>
                 {t.tabs[k]}{k === "odd" && unusual.length > 0 && <i>{unusual.length}</i>}
               </button>
             ))}
@@ -156,13 +162,14 @@ export function Camera({ t, lang, index, versus, choosing, cells, ask, onAsk, on
                 <div><dt>{t.usable}</dt><dd>{state.used} / {state.sent}</dd></div>
                 <div><dt>{t.hoursSeen}</dt><dd>{state.hours} / {state.all}</dd></div>
                 <div><dt>{t.stuck}</dt><dd>{state.stuck}</dd></div>
-                <div><dt>{t.error}</dt><dd>±2.5</dd></div>
-                <p className="soft">{usual < 5 ? t.fewHere : usual < 10 ? t.someHere : t.manyHere}</p>
+                <div><dt>{t.error}</dt><dd>±{errorAt(usual)[1].toFixed(1)}</dd></div>
+                <p className="soft">{t.missed(errorAt(usual)[2].toFixed(1))} {usual < 5 ? t.fewHere : usual < 10 ? t.someHere : t.manyHere}</p>
               </dl>
             )}
           </div>
         </>
       )}
+      <p className="on-paper">{t.paper} {link()}</p>
       {(versus !== null || !pair) && (
         <button className={choosing ? "wide-button on" : "wide-button"} onClick={() => onVersus(versus === null && !choosing)}>
           <Icon name="compare" />{versus !== null ? t.swap : choosing ? t.versusHint : t.versus}

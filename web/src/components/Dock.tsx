@@ -1,13 +1,15 @@
-import { BUSY, cameras, cityCurve, clock, day, FIRST, LAST, peakHour, type Kind } from "@/lib/day";
+import { BUSY, cameras, cityCurve, clock, day, FIRST, LAST, peakHour, type Kind, type When } from "@/lib/day";
 import type { Copy } from "@/lib/copy";
 import { colourOfPeak, LENSES, NOW, PEAK, RUSH, type Lens } from "@/lib/lens";
 import { HourAxis } from "./Bars";
+import { Choice } from "./Choice";
 import { Icon } from "./Icon";
+import { DATES } from "@/lib/week";
 
 export type Compare = null | "time" | "days";
 type Props = {
-  t: Copy; lens: Lens; kind: Kind; minutes: [number, number]; compare: Compare; playing: boolean; drawing: boolean;
-  onLens: (l: Lens) => void; onKind: (k: Kind) => void; onMinute: (side: 0 | 1, m: number) => void;
+  t: Copy; lens: Lens; kind: When; minutes: [number, number]; compare: Compare; playing: boolean; drawing: boolean;
+  onLens: (l: Lens) => void; onKind: (k: When) => void; onMinute: (side: 0 | 1, m: number) => void;
   onCompare: (c: Compare) => void; onPlay: () => void; onDraw: () => void; onTour: () => void;
 };
 
@@ -47,12 +49,8 @@ export function Dock(p: Props) {
   return (
     <div className="dock glass">
       <div className="row">
-        <div className="segment" role="radiogroup" aria-label={t.lenses[lens]}>
-          {LENSES.map((l) => (
-            <button key={l} role="radio" aria-checked={l === lens} onClick={() => p.onLens(l)}>{t.lenses[l]}</button>
-          ))}
-        </div>
-        <Legend t={t} lens={lens} />
+        <Choice label={t.colours} options={LENSES.map((l) => [l, t.lenses[l]] as const)} value={lens} onChange={p.onLens} />
+        {other ? <p className="legend"><span><i className="bar" />{t.kinds.work}</span><span><i className="bar inner" />{t.kinds.free}</span></p> : <Legend t={t} lens={lens} />}
         <div className="tools">
           <button aria-pressed={compare !== null} onClick={() => p.onCompare(compare ? null : lens === "peak" ? "days" : "time")}><Icon name="compare" />{t.compare}</button>
           <button aria-pressed={p.drawing} onClick={p.onDraw}><Icon name="route" />{t.route}</button>
@@ -88,17 +86,14 @@ export function Dock(p: Props) {
           ))}
         </div>
         {compare ? (
-          <div className="segment small" role="radiogroup" aria-label={t.compare}>
-            {(["time", "days"] as const).map((c) => (
-              <button key={c} role="radio" aria-checked={c === compare} onClick={() => p.onCompare(c)}>{c === "time" ? t.compareTime : t.compareDays}</button>
-            ))}
-          </div>
+          <Choice small label={t.compare} options={[["time", t.compareTime], ["days", t.compareDays]] as const} value={compare} onChange={p.onCompare} />
         ) : (
-          <div className="segment small" role="radiogroup" aria-label={t.kinds[kind]}>
-            {(["work", "free"] as const).map((k) => (
-              <button key={k} role="radio" aria-checked={k === kind} onClick={() => p.onKind(k)}>{t.kinds[k]}</button>
-            ))}
-          </div>
+          <Choice small label={t.day} options={(["work", "free"] as Kind[]).map((k) => [k, t.kinds[k]] as const)} value={typeof kind === "string" ? kind : null} onChange={p.onKind}>
+            <select className={typeof kind === "number" ? "on" : ""} aria-label={t.oneDay} value={typeof kind === "number" ? kind : ""} onChange={(e) => p.onKind(Number(e.target.value))}>
+              <option value="" disabled hidden>{t.oneDay}</option>
+              {DATES.map((date, d) => <option key={date} value={d}>{t.days[d]} {Number(date.slice(-2))} {t.month}</option>)}
+            </select>
+          </Choice>
         )}
       </div>}
     </div>

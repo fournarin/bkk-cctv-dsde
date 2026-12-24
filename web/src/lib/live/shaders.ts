@@ -128,7 +128,7 @@ void main() {
   c = mix(c, c * 0.55 + mirror * 0.22, glass * 0.55);
   // Lit rooms. From far away one spot stands for several rooms, so the city keeps sparkling instead of turning grey.
   float level = max(0.0, log2(max(max(fwidth(cell.x), fwidth(cell.y)) * 1.7, 1.0)));
-  float share = 0.30 * uNight * (0.35 + 1.3 * fract(vTall.y * 0.37)) * mix(1.0, 0.55, clamp(level * 0.4, 0.0, 1.0));
+  float share = 0.30 * uNight * (0.35 + 1.3 * fract(vTall.y * 0.37)) * mix(1.0, 0.32, clamp(level * 0.4, 0.0, 1.0));
   vec3 lamps = mix(rooms(cell / exp2(floor(level)), vTall.y, share), rooms(cell / exp2(floor(level) + 1.0), vTall.y, share), fract(level));
   c += lamps * mix(1.0, pane, fine) * 1.5;
   c += vec3(1.0, 0.62, 0.30) * uNight * 0.16 * exp(-vAt.y / 14.0); // street light on the lowest floors

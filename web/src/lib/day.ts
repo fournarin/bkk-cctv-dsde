@@ -1,7 +1,10 @@
 import raw from "@/data/opening.json";
+import week from "@/data/week.json";
 
 export type Group = "morning" | "even" | "evening";
 export type Kind = "work" | "free";
+/** An average kind of day, or one of the seven days by number, Tuesday first. */
+export type When = Kind | number;
 export type Camera = {
   id: number;
   th: string;
@@ -45,39 +48,38 @@ export function curve(camera: Camera, kind: Kind): number[] {
   const list = kind === "work" ? camera.hours : camera.weekend;
   return list.map((v, i) => (v ?? ((list[i - 1] ?? list[i + 1])! + (list[i + 1] ?? list[i - 1])!) / 2) / usual.get(camera)!);
 }
-const curves = { work: cameras.map((c) => curve(c, "work")), free: cameras.map((c) => curve(c, "free")) };
+const weeks = week.cameras as unknown as Record<string, { week: (number | null)[][] }>;
+/** Every kind of day and every single day. An hour without usable pictures is NaN. */
+const curves: Record<When, number[][]> = {
+  work: cameras.map((c) => curve(c, "work")), free: cameras.map((c) => curve(c, "free")),
+  ...Object.fromEntries(week.days.map((_, d) => [d, cameras.map((c) => weeks[c.id].week[d].map((v) => (v === null ? NaN : v / usual.get(c)!)))])),
+};
+export const curveOf = (index: number, when: When) => curves[when][index];
 
 /** Hourly means sit at the middle of their hour, with straight lines between them. */
 export function at(line: number[], minute: number) {
   const x = clamp((minute - 30) / 60 - day.hours[0], 0, line.length - 1);
   const i = Math.min(Math.floor(x), line.length - 2);
-  return line[i] + (line[i + 1] - line[i]) * (x - i);
+  const v = line[i] + (line[i + 1] - line[i]) * (x - i);
+  // Beside a gap there is nothing to draw a line to.
+  return Number.isNaN(v) ? line[Math.round(x)] : v;
 }
-export const busyAt = (index: number, minute: number, kind: Kind) => at(curves[kind][index], minute);
-export const busyCount = (minute: number, kind: Kind) => curves[kind].filter((line) => at(line, minute) >= BUSY).length;
-export const cityCurve = (kind: Kind) => together(cameras.map((_, i) => i), kind);
-
-/** Vehicles in view at a minute, and on average over a working day. */
-export function inView(index: number, minute: number, kind: Kind) {
-  const mean = usual.get(cameras[index])!;
-  return { now: busyAt(index, minute, kind) * mean, usual: mean };
-}
+export const busyAt = (index: number, minute: number, kind: When) => at(curves[kind][index], minute);
+export const busyCount = (minute: number, kind: When) => curves[kind].filter((line) => at(line, minute) >= BUSY).length;
+/** Places with something to show at a minute. */
+export const seenCount = (minute: number, kind: When) => curves[kind].filter((line) => !Number.isNaN(at(line, minute))).length;
+export const cityCurve = (kind: When) => together(cameras.map((_, i) => i), kind);
 
 /** Several cameras as one, each with equal weight. */
-export function together(indexes: number[], kind: Kind) {
-  return day.hours.map((_, h) => average(indexes.map((i) => curves[kind][i][h])));
+export function together(indexes: number[], kind: When) {
+  return day.hours.map((_, h) => average(indexes.map((i) => curves[kind][i][h]).filter((v) => !Number.isNaN(v))));
 }
 
-/** Hours before dark. After it the model has not been tested apart, so no hour there is called the quietest. */
-const LIGHT = day.hours.filter((h) => h < 18).length;
-
-/** The quietest hour before dark and the busiest hour of the day. */
-export function extremes(line: number[]) {
-  const low = line.indexOf(Math.min(...line.slice(0, LIGHT)));
-  const high = line.indexOf(Math.max(...line));
-  return { low: day.hours[low], high: day.hours[high], lowAt: line[low], highAt: line[high] };
+/** The busiest hour of a place, of those with pictures. */
+export function peakHour(index: number, kind: When) {
+  const line = curves[kind][index].map((v) => (Number.isNaN(v) ? -1 : v));
+  return day.hours[line.indexOf(Math.max(...line))];
 }
-export const peakHour = (index: number, kind: Kind) => extremes(curves[kind][index]).high;
 
 export const clock = (t: number) =>
   `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;

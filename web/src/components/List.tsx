@@ -1,41 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Copy, Lang } from "@/lib/copy";
-import { BUSY, busyAt, cameras, curve, hourSpan, type Kind } from "@/lib/day";
+import { BUSY, busyAt, cameras, curveOf, hourSpan, type When } from "@/lib/day";
 import { odds } from "@/lib/week";
+import { roam } from "./Choice";
 import { Icon } from "./Icon";
 
-const plain = (s: string) => s.toLowerCase().replace(/[\s.\-ฯ]/g, "").replace(/ถนน/g, "");
+/** Ignores what people leave out or spell in two ways: spaces, "road", and the "ที่" of the Rama roads. */
+const plain = (s: string) => s.toLowerCase().replace(/\b(road|rd)\b/g, "").replace(/[\s.\-ฯ]/g, "").replace(/ถนน/g, "").replace(/พระรามที่/g, "พระราม");
 const names = cameras.map((c) => plain(`${c.th} ${c.en} ${c.id}`));
 type Sort = "busy" | "quiet" | "odd";
 
 /** A day as one small line, on the same scale at every place. */
-function Spark({ index, kind }: { index: number; kind: Kind }) {
-  const d = curve(cameras[index], kind).map((v, i) => `${i ? "L" : "M"}${(i / 14) * 60} ${(20 - Math.min(2, v) * 9).toFixed(1)}`).join("");
+const Spark = memo(function Spark({ index, kind }: { index: number; kind: When }) {
+  const line = curveOf(index, kind);
+  const d = line.map((v, i) => (Number.isNaN(v) ? "" : `${i && !Number.isNaN(line[i - 1]) ? "L" : "M"}${(i / 14) * 60} ${(20 - Math.min(2, v) * 9).toFixed(1)}`)).join("");
   return <svg className="spark" viewBox="0 0 60 20" aria-hidden="true"><path className="base" d="M0 11H60" /><path d={d} /></svg>;
-}
+});
 
 /** All 99 places in words: search, sort by what is happening now, or go through the unusual hours. */
-export function List({ t, lang, minute, kind, title, under, open, onOpen, onPick, onCell }: {
-  t: Copy; lang: Lang; minute: number; kind: Kind; title: string; under: string; open: boolean; onOpen: (on: boolean) => void;
-  onPick: (index: number) => void; onCell: (index: number, d: number, hour: number) => void;
+export function List({ t, lang, minute, order, kind, shown, picking, open, onOpen, onPick, onCell, children }: {
+  t: Copy; lang: Lang; minute: number; /** The time the rows are sorted by: it stands still while the day plays. */ order: number; kind: When;
+  shown: boolean; /** The name of the place another one is being chosen for. */ picking: string | null; open: boolean; onOpen: (on: boolean) => void;
+  children?: ReactNode; onPick: (index: number) => void; onCell: (index: number, d: number, hour: number) => void;
 }) {
   const box = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState("");
   const [sort, setSort] = useState<Sort>("busy");
   const word = plain(asked);
-  const half = Math.round(minute / 30) * 30;
   const rows = useMemo(
-    () => cameras.map((_, index) => ({ index, value: busyAt(index, half, kind) })).sort((a, b) => (sort === "quiet" ? a.value - b.value : b.value - a.value)).filter((r) => names[r.index].includes(word)),
-    [half, kind, sort, word],
+    () => cameras.map((_, index) => ({ index, value: busyAt(index, order, kind) })).filter((r) => names[r.index].includes(word) && !Number.isNaN(r.value)).sort((a, b) => (sort === "quiet" ? a.value - b.value : b.value - a.value)),
+    [order, kind, sort, word],
   );
   const strange = odds.filter((o) => names[o.index].includes(word));
   const none = sort === "odd" ? !strange.length : !rows.length;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.target instanceof HTMLInputElement) return;
+      if (e.key !== "/" || box.current?.closest("[inert]") || e.target instanceof HTMLInputElement) return;
       e.preventDefault();
       box.current?.focus();
     };
@@ -44,12 +47,9 @@ export function List({ t, lang, minute, kind, title, under, open, onOpen, onPick
   }, []);
 
   return (
-    <section className={open ? "panel list glass open" : "panel list glass"} aria-label={t.name}>
-      <header>
-        <p>{t.name}</p>
-        <h1>{title}</h1>
-        <p>{under}</p>
-      </header>
+    <section className={open ? "panel list glass open" : "panel list glass"} aria-label={t.name} inert={!shown} data-shown={shown}>
+      <div className="slot">{children}</div>
+      {picking && <p className="picking">{t.versusHint}<b>{picking}</b></p>}
       <div className="search">
         <label>
           <Icon name="search" />
@@ -74,9 +74,9 @@ export function List({ t, lang, minute, kind, title, under, open, onOpen, onPick
         </label>
         <button className="round shut" onClick={() => onOpen(false)} aria-label={t.close}><Icon name="close" /></button>
       </div>
-      <div className="tabs" role="tablist" aria-label={t.sort}>
+      <div className="tabs" role="tablist" aria-label={t.sort} onKeyDown={roam}>
         {(["busy", "quiet", "odd"] as const).map((s) => (
-          <button key={s} role="tab" aria-selected={s === sort} onClick={() => setSort(s)}>{t.sorts[s]}{s === "odd" && <i>{odds.length}</i>}</button>
+          <button key={s} role="tab" aria-selected={s === sort} tabIndex={s === sort ? 0 : -1} onClick={() => setSort(s)}>{t.sorts[s]}{s === "odd" && <i>{odds.length}</i>}</button>
         ))}
       </div>
       <ul className="rows">
@@ -87,7 +87,8 @@ export function List({ t, lang, minute, kind, title, under, open, onOpen, onPick
               <span>{t.against(o.seen.toFixed(1), o.usual.toFixed(1))}</span>
             </button>
           </li>
-        )) : rows.map(({ index, value }) => {
+        )) : rows.map(({ index }) => {
+          const value = busyAt(index, minute, kind);
           const p = Math.round((value - 1) * 100);
           return (
             <li key={index}>

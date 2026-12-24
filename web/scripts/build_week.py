@@ -9,6 +9,7 @@ camera: seven days down, fifteen hours across, at half the original size so face
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -83,12 +84,14 @@ def numbers():
         rain = weather.loc[weather["camera_id"].eq(camera)].set_index(["day", "hour"])["precipitation"]
         area = run["rois"].get(str(camera), {}).get("polygon", [])
         near = reports.loc[camera] if camera in reports.index else None
+        # The nearest road on the map is sometimes the expressway overhead, not the street in the picture.
+        named = near is not None and pd.notna(near["road_name"]) and not re.match("ทางพิเศษ|ทางยกระดับ|สะพาน", near["road_name"])
         cameras[int(camera)] = {
             "week": [[None if (d, h) not in cells.index else round(float(cells[d, h]), 1) for h in HOURS] for d in DAYS],
             "rain": [[round(float(rain.get((d, h), 0)), 1) for h in HOURS] for d in DAYS],
             "sent": int(len(own)), "stuck": int(own["stuck"].sum()), "failed": int(own["processing_status"].ne("done").sum()),
             "area": [[round(x, 3), round(y, 3)] for x, y in area],
-            "road": None if near is None or pd.isna(near["road_name"]) else [near["road_name"], near["road_name_en"], int(near["road_lanes"]) if pd.notna(near["road_lanes"]) else None],
+            "road": None if not named else [near["road_name"], near["road_name_en"], int(near["road_lanes"]) if pd.notna(near["road_lanes"]) else None],
             "reports": None if near is None else [int(near[f"traffy_week_{k}_500m"]) for k in ("traffic", "flood", "road")],
         }
     return {"days": DAYS, "tested": tested, "unusual": odd, "cameras": cameras}

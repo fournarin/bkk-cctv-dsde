@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { Copy, Lang } from "@/lib/copy";
 import { cameras, day, hourSpan } from "@/lib/day";
 import { tint } from "@/lib/lens";
-import { DATES, oddAt, ownOf, type Cell, type Span } from "@/lib/week";
+import { DATES, FREE, WORK, oddAt, ownOf, type Cell, type Span } from "@/lib/week";
 
 const HOURS = day.hours;
 
@@ -28,13 +28,15 @@ export function Week({ t, lang, index, chosen, span, spanDays, onPick }: {
             const cell = { index, day: d, hour: h };
             const odd = oddAt(cell);
             const on = chosen.some((c) => c.index === index && c.day === d && c.hour === h);
+            // An average stands for several days at once.
+            const part = chosen.some((c) => c.index === index && c.hour === h && typeof c.day === "string" && (c.day === "work" ? WORK : FREE).includes(d));
             const held = span && spanDays?.includes(d) && h >= span.start && h < span.end;
             const says = `${t.fullDays[d]} ${hourSpan(h)}: ${v === null ? t.noPictures : t.vehicles(Math.round(v))}${odd ? `, ${t.unusual}` : ""}`;
             return (
               <button
                 key={h} role="gridcell" data-cell={`${d}-${h}`} aria-selected={on} aria-label={says} title={says}
-                tabIndex={main ? (main.day === d && main.hour === h ? 0 : -1) : d + n === 0 ? 0 : -1}
-                className={`${odd ? "odd" : ""} ${v === null ? "none" : ""} ${held ? "held" : ""} ${rain[d][n] >= 1 ? "wet" : ""}`}
+                tabIndex={(main && typeof main.day === "number" ? main.day === d && main.hour === h : d + n === 0) ? 0 : -1}
+                className={`${odd ? "odd" : ""} ${v === null ? "none" : ""} ${held ? "held" : ""} ${part ? "part" : ""} ${rain[d][n] >= 1 ? "wet" : ""}`}
                 style={v === null ? undefined : { backgroundColor: tint(v / usual) }}
                 onClick={() => onPick(d, h)}
                 onKeyDown={(e) => {
@@ -50,7 +52,7 @@ export function Week({ t, lang, index, chosen, span, spanDays, onPick }: {
           })}
         </div>
       ))}
-      <div className="week-hours" aria-hidden="true"><span />{HOURS.map((h) => <span key={h}>{h}</span>)}</div>
+      <div className="week-hours" role="row"><span role="columnheader" aria-label={t.day} />{HOURS.map((h) => <span key={h} role="columnheader" aria-label={hourSpan(h)}>{h}</span>)}</div>
     </div>
   );
 }

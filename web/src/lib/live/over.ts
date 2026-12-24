@@ -37,7 +37,7 @@ export function over(layer: HTMLElement, city: City, state: () => { line: Ground
       if (!bubble) taken.push([at.x, at.y, 16, 16]);
       dot.classList.toggle("bubble", bubble);
       dot.classList.toggle("across", city.cut !== null && at.x > city.cut * width);
-      const size = Math.min(1.25, Math.max(0.62, 6500 / at.away));
+      const size = Math.min(1.25, Math.max(0.82, 6500 / at.away));
       dot.style.visibility = "visible";
       dot.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${bubble || chosen ? 1 : size.toFixed(2)})`;
       dot.style.zIndex = String(chosen ? 9999 : Math.round(at.y));
