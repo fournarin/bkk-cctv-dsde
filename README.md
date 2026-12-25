@@ -4,7 +4,7 @@
 
 <a href="https://bangkok-99-cameras.pages.dev/?lang=en"><img src="docs/media/banner.webp" width="100%" alt="BANGKOK. The 3D city plays inside the letters, and each letter is at its own hour between dawn and night."></a>
 
-<br><br>
+<br>
 
 **One week. 99 cameras. When is this road quiet?**
 
