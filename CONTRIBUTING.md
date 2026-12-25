@@ -53,7 +53,7 @@ If you changed nothing, `git status` stays clean afterwards.
 The page is careful about this, and a change should be too.
 
 - They are vehicles in view in still pictures. Not speed, and not how many pass.
-- A camera is only compared with itself. One sees two lanes, another sees eight.
+- A camera is only compared with itself. Some see much more road than others.
 - An hour without enough pictures stays empty. It is never zero.
 - No quiet hours are suggested after 18:00, because the model hasn't been checked on its own after dark.
 - It is one week in August 2026. It doesn't predict another one.
