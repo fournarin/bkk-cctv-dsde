@@ -1,0 +1,16 @@
+name: Idea
+description: Something the map should show or do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What did you want to find out, or do?
+      description: A real case is best, like "I deliver to three shops on Phetchaburi Road".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: Optional. The data is one week of still pictures, so it can't tell speed or predict another week.

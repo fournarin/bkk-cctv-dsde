@@ -1,0 +1,28 @@
+name: Something is wrong
+description: A broken page, a wrong name or road, a number that doesn't add up.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. In Thai or English.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the view
+      description: With a camera or a route open, the address in the browser leads back to it.
+      placeholder: https://bangkok-99-cameras.pages.dev/?lang=en#camera=1076&day=work&hour=17
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      description: Only if the page is broken or slow.
+      placeholder: Pixel 8, Chrome
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshot or error
+      description: Please don't paste a picture where a face or a number plate can be read.

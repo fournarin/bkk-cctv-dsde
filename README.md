@@ -78,10 +78,16 @@ Built with Next.js, TypeScript and three.js, with custom shaders. The group's da
 
 <br>
 
+## Contributing
+
+You're welcome to help, in Thai or English. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, and the [good first issues](https://github.com/fournarin/bkk-cctv-dsde/labels/good%20first%20issue) are a place to start. If you know these roads and something looks wrong, [tell me](https://github.com/fournarin/bkk-cctv-dsde/issues).
+
+<br>
+
 ## Credits
 
 This site is Narinthon Yangngam's own version. The vehicle counts and the first study come from a six-person course project at Chulalongkorn University, which Narinthon was part of. The team and their work are in the [original repo](https://github.com/E3-Embed/bkk-cctv-dsde#team).
 
 Pictures from the Bangkok Metropolitan Administration. Map data from [Overture Maps](https://overturemaps.org) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Weather from [Open-Meteo](https://open-meteo.com), reports from [Traffy Fondue](https://www.traffy.in.th). Sun positions from [SunCalc](https://github.com/mourner/suncalc), icons from [Lucide](https://lucide.dev), set in Inter and Anuphan.
 
-[MIT License](web/LICENSE) for the site's code in [`web/`](web). The data, the pictures and the rest of the repo stay with the group or their sources.
+[MIT License](web/LICENSE) for the site's code in [`web/`](web). The data, the pictures and the rest of the repo stay with the group or their sources. [What covers what](LICENSE.md).
