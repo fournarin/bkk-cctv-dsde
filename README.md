@@ -2,7 +2,7 @@
 
 <br>
 
-<a href="https://bangkok-99-cameras.pages.dev/?lang=en"><img src="docs/media/banner.webp" width="100%" alt="BANGKOK. The 3D city plays inside the letters, and each letter is at its own hour between dawn and night."></a>
+<a href="https://bangkok-99-cameras.pages.dev/?lang=en"><img src="docs/media/banner.webp" width="75%" alt="BANGKOK. The 3D city plays inside the letters, and each letter is at its own hour between dawn and night."></a>
 
 <br>
 
