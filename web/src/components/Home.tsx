@@ -38,7 +38,7 @@ const routeLink = (line: Ground[]) => {
   const every = Math.max(1, Math.ceil(line.length / 40));
   return `route=${line.filter((_, i) => i % every === 0 || i === line.length - 1).map((p) => `${Math.round(p.x / 10)}.${Math.round(p.z / 10)}`).join("_")}`;
 };
-const nowrap = (text: string) => text.replace(/(\d) (จุด|จาก|เท่า)/g, "$1\u00a0$2").replace(/จาก (\d)/g, "จาก\u00a0$1");
+/** The view beside a camera or route, or on its own: colours, comparison and clock. */ const stamp = (minute: number) => {   const at = Math.round(minute);   return `${String(Math.floor(at / 60)).padStart(2, "0")}${String(at % 60).padStart(2, "0")}`; }; const viewLink = (lens: Lens, compare: Compare, kind: When, minutes: [number, number], withDay = true) =>   `view=${lens}${compare ? `&compare=${compare}` : ""}${withDay ? `&day=${kind}` : ""}${lens === "rush" ? "" : `&time=${stamp(minutes[0])}`}${compare === "time" ? `&time2=${stamp(minutes[1])}` : ""}`; const nowrap = (text: string) => text.replace(/(\d) (จุด|จาก|เท่า)/g, "$1\u00a0$2").replace(/จาก (\d)/g, "จาก\u00a0$1");
 
 /** Where the divider starts beside a panel, so that the headings on both sides fit. */
 const within = (cut: number) => {
@@ -313,7 +313,7 @@ export function Home() {
       const index = indexOf(number("camera") ?? -1);
       const named = asked.get("day");
       const on: When = named === "work" || named === "free" ? named : clamp(Math.round(number("day") ?? 0), 0, 6);
-      const then = hourOf((number("hour") ?? 17) * 60);
+      const then = hourOf((number("hour") ?? 17) * 60); const applyView = () => { const view = asked.get("view"); if (view !== "now" && view !== "rush" && view !== "peak") return; const at = (name: string, fallback: number) => { const raw = asked.get(name) ?? ""; if (!/^\d{4}$/.test(raw)) return fallback; const hour = Number(raw.slice(0, 2)); const minute = Number(raw.slice(2)); return hour < 24 && minute < 60 ? clamp(hour * 60 + minute, FIRST, LAST) : fallback; }; const mode = asked.get("compare"); let split: Compare = mode === "time" || mode === "days" ? mode : null; if (view === "rush") split = null; if (view === "peak" && split === "time") split = "days"; settle(); setPlaying(false); setStop(null); if (named) setKind(on); setLens(view); setCompare(split); setMinutes((old) => [at("time", old[0]), at("time2", old[1])]); before.current = { minute: at("time", EVENING), kind: on, lens: view === "rush" ? "now" : view }; };
       if (index < 0) {
         // Back past the first camera, or a route on its own.
         setPicked(null);
@@ -321,10 +321,10 @@ export function Home() {
         if (points.length < 2) {
           setDrawing(false);
           setLine([]);
-        } else if (named) latest.current(null, on, then);
+        } else if (named) latest.current(null, on, then); applyView();
         return;
       }
-      latest.current(index, on, then);
+      latest.current(index, on, then); applyView();
       const other = indexOf(number("with") ?? -1);
       if (other >= 0 && other !== index) setVersus(other);
     };
@@ -339,7 +339,7 @@ export function Home() {
   const leaving = useRef(() => {});
   useEffect(() => {
     if (state === "loading" || stop !== null) return;
-    const now = picked === null ? (drawing && route.length ? `#${routeLink(line)}&day=${kind}&hour=${hourOf(minute)}` : "") : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}`;
+    const now = picked === null ? (drawing && route.length ? `#${routeLink(line)}&day=${kind}&hour=${hourOf(minute)}&${viewLink(lens, compare, kind, minutes, false)}` : `#${viewLink(lens, compare, kind, minutes)}`) : `#camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hourOf(minute)}&${viewLink(lens, compare, kind, minutes, false)}`;
     const first = wrote.current === null;
     const what = (hash: string | null) => /^#(camera|route)/.exec(hash ?? "")?.[1];
     const moved = what(now) !== what(wrote.current);
@@ -359,7 +359,7 @@ export function Home() {
     } catch {
       // Some embedded pages may not change their address; nothing else depends on it.
     }
-  }, [state, stop, playing, picked, versus, kind, minute, drawing, route, line]);
+  }, [state, stop, playing, picked, versus, kind, minute, drawing, route, line, lens, compare, minutes]);
   // Back leaves the tour, not the page.
   const touring = stop !== null;
   useEffect(() => {
@@ -640,7 +640,7 @@ export function Home() {
         <Camera
           t={t} lang={lang} index={picked} versus={versus} choosing={choosing} cells={cells} ask={ask} onAsk={setAsk}
           onCell={visit} onPick={pick} onClose={close}
-          link={() => address(`camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hour}`)}
+          link={() => address(`camera=${cameras[picked].id}${versus === null ? "" : `&with=${cameras[versus].id}`}&day=${kind}&hour=${hour}&${viewLink(lens, compare, kind, minutes, false)}`)}
           onVersus={(on) => {
             setChoosing(on);
             if (!on) return setVersus(null);
@@ -658,7 +658,7 @@ export function Home() {
               <p>{clock(minute)} {against(t, routeLine[hour - 6])}</p>
             </div>
             <button className="round" aria-label={t.copyLink} title={t.copyLink} onClick={() => {
-              copyLink(address(`${routeLink(line)}&day=${kind}&hour=${hour}`), t.copyLink, () => setCopied(true));
+              copyLink(address(`${routeLink(line)}&day=${kind}&hour=${hour}&${viewLink(lens, compare, kind, minutes, false)}`), t.copyLink, () => setCopied(true));
             }}><Icon name={copied ? "check" : "link"} /></button>
             <button className="round" onClick={() => save("bangkok-route.csv", table(route))} aria-label={t.download} title={t.download}><Icon name="download" /></button>
           </header>
