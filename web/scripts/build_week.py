@@ -88,7 +88,8 @@ def numbers():
     weather["time"] -= pd.Timedelta(hours=1)
     weather["day"], weather["hour"] = weather["time"].dt.strftime("%Y-%m-%d"), weather["time"].dt.hour
     reports = pd.read_csv(ROOT / "data/external/osm_camera_features.csv").set_index("camera_id")
-    names = pd.read_csv(ROOT / "web/scripts/names.csv").set_index("id")["th"]
+    names_table = pd.read_csv(ROOT / "web/scripts/names.csv").set_index("id")
+    names = names_table["th"]
     cameras = {}
     for camera, own in table.groupby("camera_id"):
         cells = hours.loc[hours["camera_id"].eq(camera)].set_index(["day", "hour"])["mean"]
@@ -97,12 +98,14 @@ def numbers():
         near = reports.loc[camera] if camera in reports.index else None
         # The nearest road on the map is sometimes the expressway overhead, not the street in the picture.
         named = near is not None and pd.notna(near["road_name"]) and not re.match("ทางพิเศษ|ทางยกระดับ|สะพาน", near["road_name"]) and agrees(names[camera], near["road_name"])
+        override = names_table.loc[camera] if camera in names_table.index else None
+        has_override = override is not None and pd.notna(override["road_en"])
         cameras[int(camera)] = {
             "week": [[None if (d, h) not in cells.index else round(float(cells[d, h]), 1) for h in HOURS] for d in DAYS],
             "rain": [[round(float(rain.get((d, h), 0)), 1) for h in HOURS] for d in DAYS],
             "sent": int(len(own)), "stuck": int(own["stuck"].sum()), "failed": int((~own["usable"] & ~own["stuck"]).sum()),
             "area": [[round(x, 3), round(y, 3)] for x, y in area],
-            "road": None if not named else [near["road_name"], near["road_name_en"], int(near["road_lanes"]) if pd.notna(near["road_lanes"]) else None],
+            "road": [override["road_th"], override["road_en"], None] if has_override else None if not named else [near["road_name"], near["road_name_en"], int(near["road_lanes"]) if pd.notna(near["road_lanes"]) else None],
             "reports": None if near is None else [int(near[f"traffy_week_{k}_500m"]) for k in ("traffic", "flood", "road")],
         }
     return {"days": DAYS, "tested": tested, "unusual": odd, "cameras": cameras}
