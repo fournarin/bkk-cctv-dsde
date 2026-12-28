@@ -38,10 +38,11 @@ const routeLink = (line: Ground[]) => {
   const every = Math.max(1, Math.ceil(line.length / 40));
   return `route=${line.filter((_, i) => i % every === 0 || i === line.length - 1).map((p) => `${Math.round(p.x / 10)}.${Math.round(p.z / 10)}`).join("_")}`;
 };
-/** The view beside a camera or route, or on its own: colours, comparison and clock. */ const stamp = (minute: number) => {
+const stamp = (minute: number) => {
   const at = Math.round(minute);
   return `${String(Math.floor(at / 60)).padStart(2, "0")}${String(at % 60).padStart(2, "0")}`;
 };
+/** The view beside a camera or route, or on its own: colours, comparison and clock. */
 const viewLink = (
   lens: Lens,
   compare: Compare,
@@ -360,10 +361,12 @@ export function Home() {
         if (points.length < 2) {
           setDrawing(false);
           setLine([]);
-        } else if (named) latest.current(null, on, then); applyView();
+        } else if (named) latest.current(null, on, then);
+        applyView();
         return;
       }
-      latest.current(index, on, then); applyView();
+      latest.current(index, on, then);
+      applyView();
       const other = indexOf(number("with") ?? -1);
       if (other >= 0 && other !== index) setVersus(other);
     };
@@ -382,7 +385,7 @@ export function Home() {
     const first = wrote.current === null;
     const what = (hash: string | null) => /^#(camera|route)/.exec(hash ?? "")?.[1];
     const moved = what(now) !== what(wrote.current);
-    const opened = now && what(now) !== what(wrote.current);
+    const opened = what(now) && what(now) !== what(wrote.current);
     // A camera or route named in the address may not have reached the screen yet.
     // Writing the plain view first would make its arrival look like a fresh opening
     // and push a second entry for Back to step through, so wait for it.
